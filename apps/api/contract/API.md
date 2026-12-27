@@ -7,6 +7,7 @@ Types for every request and reply are in [`interride-api.ts`](interride-api.ts).
 - Bodies are JSON, except `POST /files`.
 - Success is 200, or 201 for a `POST` that creates something. `—` below means 204 with no body.
 - Errors are always `ApiError`. Use `error.code` in code and `error.message` on screen. Status: 400 validation, 401 sign in again (refresh first), 403 not allowed, 404 not found **or not yours**, 409 the current state does not allow it, 429 too many tries, 502 payment gateway trouble.
+- Calls are limited per minute: signed-in calls by account, public ones such as sign-in by address. A web server that calls for its visitors sends `X-InterRide-Server-Key` (the API's `WEB_SERVER_KEY`) and `X-InterRide-Client-IP` (the visitor's address) on every call, or all its visitors count as one. The address must come from your own proxy, never from a header the visitor can set. Never send the key to a browser or an app.
 - `POST /bookings`, `/wallet/top-ups`, `/negotiations`, `/negotiations/:id/offers`, `/negotiations/:id/accept` and `/payments/initialize` accept an `Idempotency-Key` header (any unique text up to 100 characters). Send the same key when retrying after a lost connection, and you get the first reply again instead of a second booking.
 
 ## Public

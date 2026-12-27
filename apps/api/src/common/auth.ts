@@ -48,6 +48,14 @@ async function verify(token: string | undefined, audience: Audience) {
   }
 }
 
+/** Who a valid token belongs to, without asking the database whether they may still use it. */
+export async function tokenOwner(req: Request): Promise<string | undefined> {
+  for (const audience of ['app', 'admin'] as const) {
+    const owner = await verify(bearer(req), audience).catch(() => undefined);
+    if (owner) return `${audience} ${owner.id}`;
+  }
+}
+
 const bearer = (req: Request) => /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1];
 
 export type AdminArea =
@@ -98,6 +106,8 @@ export const allows = (admin: AdminRow, area: AdminArea, right: typeof READ = RE
 
 const ACCESS = 'access';
 type Access = { kind: 'public' } | { kind: 'admin'; area: AdminArea };
+export const isPublic = (reflector: Reflector, context: ExecutionContext) =>
+  reflector.getAllAndOverride<Access | undefined>(ACCESS, [context.getHandler(), context.getClass()])?.kind === 'public';
 /** No token needed. When a valid one is sent, `@OptionalUser()` still sees who it is. */
 export const Public = () => SetMetadata(ACCESS, { kind: 'public' } satisfies Access);
 /** GET needs the right to read the area; every other method needs the right to change it. */

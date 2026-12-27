@@ -11,7 +11,7 @@ const server = process.env.TEST_DATABASE_URL ?? 'postgres://interride:interride@
 const database = `interride_test_${process.pid}`;
 process.env.DATABASE_URL = Object.assign(new URL(server), { pathname: database }).href;
 process.env.JOBS_ENABLED = 'false';
-process.env.RATE_LIMITS_ENABLED = 'false';
+process.env.RATE_LIMITS_ENABLED ??= 'false';
 process.env.UPLOAD_DIR = '/tmp/interride-test-uploads';
 
 export const HOUR = 3_600_000;

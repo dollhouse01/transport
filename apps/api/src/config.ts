@@ -18,6 +18,8 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8099'),
   /** Reverse proxies in front of the API, so rate limits see the caller's real address. */
   TRUST_PROXY: z.coerce.number().default(0),
+  /** Shared with the console's and the website's servers, which then pass on their visitors' addresses. */
+  WEB_SERVER_KEY: z.string().min(32).optional(),
   /** This API's own public address; the sandbox checkout page lives there. */
   PUBLIC_URL: z.string().default('http://localhost:4000'),
   PAYMENT_GATEWAY: z.enum(['sandbox', 'paystack']).default('sandbox'),
