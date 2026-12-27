@@ -28,6 +28,7 @@ import type {
   CompanyDocumentType,
   CompanyRequest,
   EmergencyContact,
+  LivenessDoubt,
   LivenessFailure,
   LivenessReview,
   LivenessStatus,
@@ -197,6 +198,10 @@ export const livenessChecks = pgTable(
     status: text().$type<LivenessStatus>().notNull(),
     steps: jsonb().$type<LivenessStep[]>().notNull(),
     failure: text().$type<LivenessFailure>(),
+    doubts: jsonb().$type<LivenessDoubt[]>().notNull().default([]),
+    /** What the provider measured on each photo, to set its limits better. */
+    measured: jsonb(),
+    source: text().$type<LivenessReview['source']>().notNull().default('app'),
     provider: text().notNull(),
     providerReference: text(),
     photos: jsonb().$type<LivenessReview['photos']>().notNull().default([]),

@@ -163,7 +163,7 @@ export class CommunityService {
         union all
         select distinct 'identity_mismatch', c.subject_id, 'The ' || replace(c.type, '_', ' ') || ' check did not match', 'high'
           from identity_checks c
-          where c.subject_type <> 'company' and c.type in ('nin', 'driving_licence', 'face_match') and c.status = 'mismatch'
+          where c.subject_type <> 'company' and c.type in ('nin', 'driving_licence', 'face_match', 'id_photo') and c.status = 'mismatch'
             and c.created_at > now() - interval '30 days'
         union all
         select 'many_cancellations', passenger_id, 'Cancelled ' || count(*) || ' paid bookings in 30 days', 'normal'

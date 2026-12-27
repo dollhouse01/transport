@@ -253,7 +253,7 @@ const kycQuery = listQuery.extend({
   assignedTo: z.union([uuid, z.literal('none')]).optional(),
 });
 const runCheck = shape<RunCheckRequest>()(
-  z.object({ type: z.enum(['nin', 'driving_licence', 'face_match', 'cac', 'bank_account']) }),
+  z.object({ type: z.enum(['nin', 'driving_licence', 'face_match', 'id_photo', 'cac', 'bank_account']) }),
 );
 const assign = shape<AssignRequest>()(z.object({ adminId: uuid.nullable() }));
 

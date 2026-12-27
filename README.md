@@ -75,10 +75,13 @@ Not connected yet:
 - **Identity checks.** A test provider answers by the number's last four digits: 0000 not found, 1111 no match, 9999
   unavailable, anything else a match. Production refuses it. To connect a real one, extend `IdentityProvider` in
   `identity/provider.ts`. NINs are stored encrypted and only the last four digits are ever shown.
-- **Liveness checks.** The app takes a photo for each movement the server asks for, and `LivenessProvider` in
-  `identity/liveness.provider.ts` says if they show a live person. The test provider passes everybody, so production
-  refuses it; with `none` an admin judges the photos. Photos sent by an app can be faked by someone who changes the
-  app, so prefer a provider that also protects the camera, usually with its own SDK. That needs a change in the app too.
+- **Liveness checks** are our own (`LIVENESS_PROVIDER=own`, the default in production). The app takes a photo for each
+  movement the server asks for. The server looks for one face, the movements, the same person in every photo and signs of
+  a print or a screen, and compares the face with the photo on the ID (`identity/own.provider.ts`, models in
+  `models/README.md`). What is plainly wrong fails, what is doubtful goes to an admin, and an admin still approves every
+  person. **It cannot catch** somebody who changes the app and feeds it a prepared video or a computer-made face, and a
+  good screen may get past the models. Paid services protect the camera itself; to use one, extend `LivenessProvider`.
+  Try it with real people before turning on "required". It needs about 350 MB of memory more than the API alone.
 - **Adding money to wallets** is off (`walletTopUpsEnabled`) until the licensed partner is settled. Credit and
   promotions work without it.
 - **Bus seats** cannot be booked. Companies, buses, terminals and timetables are records for the console only.

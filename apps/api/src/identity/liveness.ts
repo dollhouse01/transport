@@ -1,11 +1,13 @@
-import { Body, Controller, Get, HttpCode, Injectable, Logger, Param, Post, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Logger, Param, Post, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { and, eq, gt, lt } from 'drizzle-orm';
+import type { Request } from 'express';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import type { LivenessCheck, LivenessReview, LivenessStep, StartLivenessRequest } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
 import { CurrentUser, type UserRow } from '../common/auth.js';
+import { fromWebServer } from '../common/caller-address.js';
 import { ApiException, conflict, invalid, notFound, wrongState } from '../common/errors.js';
 import { RateLimit } from '../common/rate-limit.js';
 import { SettingsService } from '../common/settings.js';
@@ -66,7 +68,8 @@ export class LivenessService {
     return row;
   }
 
-  async start(user: UserRow): Promise<LivenessCheck> {
+  async start(user: UserRow, source: LivenessReview['source'] = 'app'): Promise<LivenessCheck> {
+    if (source === 'web' && (await this.settings.get()).webLiveness === 'nobody') throw this.onlyInApp();
     if ((await this.failures(this.db.orm, user.id, ago(DAY))) >= TRIES_A_DAY) {
       throw new ApiException(429, 'LIVENESS_LIMIT', 'Too many tries today. Please try again tomorrow, or contact support.');
     }
@@ -82,6 +85,7 @@ export class LivenessService {
           userId: user.id,
           steps: chooseSteps(),
           status: 'waiting',
+          source,
           provider: this.provider.name,
           consentAt: new Date(),
           expiresAt: inFuture(TIME_TO_SEND),
@@ -121,6 +125,8 @@ export class LivenessService {
       .set({
         status: result.status,
         failure: result.failure,
+        doubts: result.doubts,
+        measured: result.measured,
         providerReference: result.reference,
         photos: saved,
         selfieFileId: selfie?.id,
@@ -140,16 +146,22 @@ export class LivenessService {
     }
   }
 
-  /** The check a selfie came from. Throws when the settings ask for one and there is none. */
-  async ofSelfie(userId: string, selfieFileId: string): Promise<LivenessRow | null> {
+  private onlyInApp = () => conflict('LIVENESS_REQUIRED', 'Please take your selfie with the face check in the Ride2Geda app');
+
+  /** The check a selfie came from. Throws when the settings ask for one and there is none that counts. */
+  async ofSelfie(userId: string, selfieFileId: string, as: 'customer' | 'driver'): Promise<LivenessRow | null> {
     const [row] = await this.db.orm
       .select()
       .from(livenessChecks)
       .where(and(eq(livenessChecks.userId, userId), eq(livenessChecks.selfieFileId, selfieFileId), gt(livenessChecks.createdAt, ago(SELFIE_VALID))));
-    if (!row && (await this.settings.get()).livenessRequired) {
-      throw conflict('LIVENESS_REQUIRED', 'Please take your selfie with the face check in the Ride2Geda app');
-    }
+    const { livenessRequired, webLiveness } = await this.settings.get();
+    const counts = row && (row.source === 'app' || webLiveness === 'everyone' || (webLiveness === 'passengers' && as === 'customer'));
+    if (livenessRequired && !counts) throw this.onlyInApp();
     return row ?? null;
+  }
+
+  onApplicationShutdown() {
+    return this.provider.close();
   }
 
   /** Puts the result on the case, with the time of the submission it belongs to. */
@@ -177,6 +189,8 @@ export class LivenessService {
     return {
       id: row.id,
       status: row.status === 'passed' ? 'passed' : 'unavailable',
+      doubts: row.doubts,
+      source: row.source,
       provider: row.provider,
       providerReference: row.providerReference,
       takenAt: iso(row.finishedAt!),
@@ -233,8 +247,8 @@ export class LivenessController {
 
   @Post()
   @RateLimit(10)
-  start(@CurrentUser() user: UserRow, @Body(valid(start)) _agreed: StartLivenessRequest) {
-    return this.liveness.start(user);
+  start(@CurrentUser() user: UserRow, @Req() req: Request, @Body(valid(start)) _agreed: StartLivenessRequest) {
+    return this.liveness.start(user, fromWebServer(req) ? 'web' : 'app');
   }
 
   @Get(':id')

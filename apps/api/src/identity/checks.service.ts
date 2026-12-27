@@ -9,6 +9,7 @@ import { iso } from '../common/time.js';
 import { byKey, fetchIn } from '../common/views.js';
 import { Db, type Queries } from '../db/db.js';
 import { admins, bankAccounts, companies, customerKyc, driverProfiles, identityChecks, users } from '../db/schema.js';
+import { LivenessProvider } from './liveness.provider.js';
 import { type IdentityResult, IdentityProvider, type IdentitySubject } from './provider.js';
 
 type CheckRow = typeof identityChecks.$inferSelect;
@@ -16,6 +17,8 @@ interface Subject extends IdentitySubject {
   consentAt: Date | null;
   available: RunnableCheckType[];
   bankAccountName?: string;
+  /** The ID the person sent. */
+  document?: () => Promise<Buffer>;
 }
 
 const words = (name: string) => new Set(name.toUpperCase().normalize('NFD').replace(/[^A-Z\s]/g, '').split(/\s+/).filter((w) => w.length > 1));
@@ -35,6 +38,7 @@ export class ChecksService {
   constructor(
     private readonly db: Db,
     private readonly provider: IdentityProvider,
+    private readonly faces: LivenessProvider,
     private readonly files: FilesService,
     private readonly settings: SettingsService,
   ) {}
@@ -65,9 +69,9 @@ export class ChecksService {
       bankAccountName: account?.accountName,
       consentAt: profile.identityCheckConsentAt,
       available: [
-        ...(profile.identityType === 'nin' ? (['nin'] as const) : []),
+        ...(profile.identityType === 'nin' ? (['nin', 'face_match'] as const) : []),
+        'id_photo',
         ...(driver ? (['driving_licence'] as const) : []),
-        'face_match',
         ...(account ? (['bank_account'] as const) : []),
       ],
     };
@@ -85,8 +89,7 @@ export class ChecksService {
     if (!['bank_account', 'cac'].includes(type) && !subject.consentAt) {
       throw conflict('CONSENT_REQUIRED', 'This person has not agreed to identity checks. Ask them to submit their details again and tick the box.');
     }
-    const [provider, result] =
-      type === 'bank_account' ? ['bank', this.bankAccount(subject)] : [this.provider.name, await this.ask(type, subject)];
+    const [provider, result] = await this.answer(type, subject);
     const [row] = await this.db.orm
       .insert(identityChecks)
       .values({
@@ -103,26 +106,37 @@ export class ChecksService {
     return row!;
   }
 
+  private async answer(type: RunnableCheckType, subject: Subject): Promise<[provider: string, IdentityResult]> {
+    if (type === 'bank_account') return ['bank', this.bankAccount(subject)];
+    if (type === 'id_photo') {
+      const { faces } = this;
+      return [faces.name, await this.ask(faces.name, type, async () => faces.compare(await subject.selfie!(), await subject.document!()))];
+    }
+    return [this.provider.name, await this.ask(this.provider.name, type, () => this.provider.check(type, subject))];
+  }
+
   private bankAccount(subject: Subject): IdentityResult {
     const result = compareNames(subject.name, subject.bankAccountName!);
     return { status: result === 'match' ? 'passed' : 'mismatch', reference: null, comparisons: [{ field: 'name', result }] };
   }
 
-  private async ask(type: RunnableCheckType, subject: Subject): Promise<IdentityResult> {
+  private async ask(provider: string, type: RunnableCheckType, check: () => Promise<IdentityResult>): Promise<IdentityResult> {
     try {
-      return await this.provider.check(type, subject);
+      return await check();
     } catch (error) {
       // Only the message: the request around it holds the person's number.
-      this.log.warn(`${this.provider.name} did not answer a ${type} check: ${(error as Error).message}`);
+      this.log.warn(`${provider} did not answer a ${type} check: ${(error as Error).message}`);
       return { status: 'unavailable', reference: null, comparisons: [] };
     }
   }
 
   /** After a submission. Never in the way of it: an admin can always run the check by hand. */
   async runAutomatically(subjectType: 'customer' | 'driver', subjectId: string) {
-    if (!(await this.settings.get()).autoNinCheck) return;
     const { available, consentAt } = await this.subject(subjectType, subjectId);
-    if (!consentAt || !available.includes('nin')) return;
+    if (!consentAt) return;
+    await this.run(subjectType, subjectId, 'id_photo', null);
+    // This one costs money.
+    if (!available.includes('nin') || !(await this.settings.get()).autoNinCheck) return;
     const nin = await this.run(subjectType, subjectId, 'nin', null);
     // Whose NIN it is comes from the names. That the person holding the phone is them comes from the face.
     if (nin.status === 'passed') await this.run(subjectType, subjectId, 'face_match', null);
