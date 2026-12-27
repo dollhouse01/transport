@@ -47,6 +47,8 @@ waiting for approval and a chargeback. It prints the sign-ins when it is done. T
 - **Two logs.** `audit_log` says what an admin did and why. `changes` says which fields changed, whoever changed
   them. Database triggers write it, so new code cannot forget it. A new table needs a trigger in a migration
   (`0002_change_log.sql` shows how, and which fields are hidden).
+- **Face photos** from a liveness check are encrypted, opened only by the owner and by admins who may see KYC cases (every
+  view is logged), and deleted after 30 days. The selfie stays with the verification.
 - **`jobs.ts`** ends unpaid holds and old offers, sends refunds, and closes journeys nobody closed. It works from the
   database, so nothing is lost in a restart.
 - **Rules** such as the fee, payment window and refund percentages are settings an admin can change. Defaults are in
@@ -70,6 +72,10 @@ Not connected yet:
 - **Identity checks.** A test provider answers by the number's last four digits: 0000 not found, 1111 no match, 9999
   unavailable, anything else a match. Production refuses it. To connect a real one, extend `IdentityProvider` in
   `identity/provider.ts`. NINs are stored encrypted and only the last four digits are ever shown.
+- **Liveness checks.** The app takes a photo for each movement the server asks for, and `LivenessProvider` in
+  `identity/liveness.provider.ts` says if they show a live person. The test provider passes everybody, so production
+  refuses it; with `none` an admin judges the photos. Photos sent by an app can be faked by someone who changes the
+  app, so prefer a provider that also protects the camera, usually with its own SDK. That needs a change in the app too.
 - **Adding money to wallets** is off (`walletTopUpsEnabled`) until the licensed partner is settled. Credit and
   promotions work without it.
 - **Bus seats** cannot be booked. Companies, buses, terminals and timetables are records for the console only.

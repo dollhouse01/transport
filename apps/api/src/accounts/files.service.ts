@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import type { FilePurpose, FileRef } from '../../contract/interride-api.js';
@@ -31,6 +31,17 @@ export class FilesService {
   constructor(private readonly db: Db) {}
 
   private pathOf = (id: string) => join(config.UPLOAD_DIR, id);
+
+  requirePhoto(data: Buffer) {
+    if (!detectType(data)?.startsWith('image/')) throw invalid('file', 'Send a JPEG, PNG or WebP photo');
+  }
+
+  /** For good. Whatever pointed at them must be changed first. */
+  async remove(ids: string[]) {
+    if (!ids.length) return;
+    await this.db.orm.delete(files).where(inArray(files.id, ids));
+    for (const id of ids) await rm(this.pathOf(id), { force: true });
+  }
 
   async save(ownerId: string | null, purpose: FilePurpose, data: Buffer): Promise<FileRef> {
     const mimeType = detectType(data);

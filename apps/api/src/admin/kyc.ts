@@ -19,6 +19,7 @@ import { byKey, fetchIn } from '../common/views.js';
 import { Db } from '../db/db.js';
 import { admins, companies, companyDocuments, customerKyc, driverProfiles, identityChecks, users } from '../db/schema.js';
 import { ChecksService } from '../identity/checks.service.js';
+import { LivenessService } from '../identity/liveness.js';
 import { audit } from './audit.js';
 import { listQuery, type ListQuery, matches, pagingOf, person } from './lists.js';
 import { decision, MESSAGE, OUTCOME, PeopleService } from './people.js';
@@ -54,6 +55,7 @@ export class KycDeskService {
   constructor(
     private readonly db: Db,
     private readonly checks: ChecksService,
+    private readonly liveness: LivenessService,
     private readonly people: PeopleService,
     private readonly notifier: Notifier,
   ) {}
@@ -138,6 +140,7 @@ export class KycDeskService {
       rcNumber: null,
       consentAt: null,
       sameIdentity: [],
+      liveness: null,
     };
     if (type === 'company') {
       const [company] = await q.select().from(companies).where(eq(companies.id, subjectId));
@@ -170,6 +173,7 @@ export class KycDeskService {
         ...(driver ? [{ type: 'licence', fileId: driver.licenceFileId, expiresOn: driver.licenceExpiresOn }] : []),
       ],
       sameIdentity: await this.sameIdentity(subjectId, profile.identityHash),
+      liveness: await this.liveness.review(subjectId, profile.selfieFileId),
     };
   }
 

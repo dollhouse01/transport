@@ -31,6 +31,8 @@ import { Notifier, Sms } from './common/notify.js';
 import { RateLimitGuard } from './common/rate-limit.js';
 import { feeRule, SettingsService } from './common/settings.js';
 import { config } from './config.js';
+import { LivenessController, LivenessService } from './identity/liveness.js';
+import { LivenessProvider, NoLivenessProvider, TestLivenessProvider } from './identity/liveness.provider.js';
 import { Db } from './db/db.js';
 import { ChecksService } from './identity/checks.service.js';
 import { IdentityProvider, NoIdentityProvider, TestIdentityProvider } from './identity/provider.js';
@@ -81,6 +83,7 @@ class PublicController {
       },
       termsVersion: config.TERMS_VERSION,
       customerKycRequired: s.customerKycRequired,
+      livenessRequired: s.livenessRequired,
       walletTopUpsEnabled: s.walletTopUpsEnabled,
       cities: CITIES,
     };
@@ -108,11 +111,20 @@ const identityProvider = {
   },
 };
 
+const livenessProvider = {
+  provide: LivenessProvider,
+  useFactory: () => {
+    const name = config.LIVENESS_PROVIDER ?? (config.NODE_ENV === 'production' ? 'none' : 'test');
+    return name === 'test' ? new TestLivenessProvider() : new NoLivenessProvider();
+  },
+};
+
 @Module({
   controllers: [
     PublicController,
     AuthController,
     ProfileController,
+    LivenessController,
     KycController,
     WalletsController,
     DriversController,
@@ -148,6 +160,8 @@ const identityProvider = {
     gateway,
     identityProvider,
     ChecksService,
+    livenessProvider,
+    LivenessService,
     WalletsService,
     TopUpsService,
     KycService,

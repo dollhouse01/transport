@@ -38,6 +38,8 @@ const envSchema = z.object({
   ALLOW_CONSOLE_SMS: z.stringbool().default(false),
   /** Who checks NINs, licences and faces. `test` makes answers up; `none` always says "unavailable". */
   IDENTITY_PROVIDER: z.enum(['test', 'none']).optional(),
+  /** Who tells a live face from a photo of one. `none` leaves it to an admin. */
+  LIVENESS_PROVIDER: z.enum(['test', 'none']).optional(),
   TERMS_VERSION: z.string().default('2026-12-draft'),
   /** Off only for automated tests, which all call from one address. */
   RATE_LIMITS_ENABLED: z.stringbool().default(true),
@@ -57,6 +59,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (missing.length) throw new Error(`Set ${missing.join(', ')} in production`);
     if (config.PAYMENT_GATEWAY === 'sandbox') throw new Error('The sandbox gateway takes no real money; use paystack in production');
     if (config.IDENTITY_PROVIDER === 'test') throw new Error('The test identity provider makes its answers up; use none until a real one is connected');
+    if (config.LIVENESS_PROVIDER === 'test') throw new Error('The test liveness provider passes everybody; use none until a real one is connected');
     if (config.SMS_PROVIDER === 'console' && !config.ALLOW_CONSOLE_SMS) {
       throw new Error('No SMS provider is connected, so nobody could receive a sign-up code');
     }

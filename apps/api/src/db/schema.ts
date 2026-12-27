@@ -28,6 +28,10 @@ import type {
   CompanyDocumentType,
   CompanyRequest,
   EmergencyContact,
+  LivenessFailure,
+  LivenessReview,
+  LivenessStatus,
+  LivenessStep,
   FilePurpose,
   IdentityCheck,
   IdentityCheckStatus,
@@ -182,6 +186,29 @@ export const identityChecks = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.subjectType, t.subjectId, t.createdAt)],
+);
+
+/** The person in front of their camera. `photos` are deleted after a while; the result stays. */
+export const livenessChecks = pgTable(
+  'liveness_checks',
+  {
+    id: id(),
+    userId: uuid().notNull().references(() => users.id),
+    status: text().$type<LivenessStatus>().notNull(),
+    steps: jsonb().$type<LivenessStep[]>().notNull(),
+    failure: text().$type<LivenessFailure>(),
+    provider: text().notNull(),
+    providerReference: text(),
+    photos: jsonb().$type<LivenessReview['photos']>().notNull().default([]),
+    photosDeleted: boolean().notNull().default(false),
+    /** The first photo again, kept for as long as a verification uses it. */
+    selfieFileId: uuid().references(() => files.id),
+    consentAt: at().notNull(),
+    expiresAt: at().notNull(),
+    finishedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.createdAt), index().on(t.selfieFileId), index().on(t.createdAt).where(sql`not ${t.photosDeleted}`)],
 );
 
 export const companies = pgTable(

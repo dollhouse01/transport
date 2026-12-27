@@ -1,4 +1,4 @@
-import type { IdentityCheck, IdentityCheckStatus, IdentityCheckType } from '../../contract/interride-api.js';
+import type { IdentityCheck, IdentityCheckStatus, RunnableCheckType } from '../../contract/interride-api.js';
 
 export interface IdentitySubject {
   /** The person's name, or the company's. */
@@ -28,7 +28,8 @@ export interface IdentityResult {
  */
 export abstract class IdentityProvider {
   abstract readonly name: string;
-  abstract check(type: IdentityCheckType, subject: IdentitySubject): Promise<IdentityResult>;
+  /** For `face_match`, compare `selfie` with the photo held for `nin`, or with the face on `document` when there is no NIN. */
+  abstract check(type: RunnableCheckType, subject: IdentitySubject): Promise<IdentityResult>;
 }
 
 /** Until a provider is connected in production. */
@@ -46,7 +47,7 @@ const NUMBER_OF = { nin: 'nin', driving_licence: 'licenceNumber', cac: 'rcNumber
 export class TestIdentityProvider extends IdentityProvider {
   readonly name = 'test';
 
-  async check(type: IdentityCheckType, subject: IdentitySubject): Promise<IdentityResult> {
+  async check(type: RunnableCheckType, subject: IdentitySubject): Promise<IdentityResult> {
     const reference = `test-${Date.now()}`;
     const number = subject[NUMBER_OF[type as keyof typeof NUMBER_OF] ?? 'nin'] ?? '';
     if (number.endsWith('9999')) throw new Error('The test provider is pretending to be down');

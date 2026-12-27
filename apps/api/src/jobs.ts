@@ -7,6 +7,7 @@ import { route } from './common/cities.js';
 import { Notifier } from './common/notify.js';
 import { SettingsService } from './common/settings.js';
 import { ago, DAY, HOUR, lagosDate, MINUTE } from './common/time.js';
+import { LivenessService } from './identity/liveness.js';
 import { config } from './config.js';
 import { Db, type TripRow, type Tx } from './db/db.js';
 import {
@@ -58,6 +59,7 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly wallets: WalletsService,
     private readonly topUps: TopUpsService,
     private readonly community: CommunityService,
+    private readonly liveness: LivenessService,
   ) {}
 
   onApplicationBootstrap() {
@@ -85,6 +87,7 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
     ['raise risk flags', HOUR, () => this.community.raiseFlags()],
     ['close journeys', MINUTE, () => this.closeJourneys()],
     ['expire documents', HOUR, () => this.expireDocuments()],
+    ['delete face photos', HOUR, () => this.liveness.cleanUp(BATCH)],
     ['clean up', HOUR, () => this.cleanUp()],
   ];
 

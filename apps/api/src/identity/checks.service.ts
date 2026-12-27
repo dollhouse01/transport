@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { IdentityCheck, IdentityCheckType, KycSubjectType } from '../../contract/interride-api.js';
+import type { IdentityCheck, KycSubjectType, RunnableCheckType } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
 import { decryptText } from '../common/crypto.js';
 import { conflict, invalid, notFound } from '../common/errors.js';
@@ -14,7 +14,7 @@ import { type IdentityResult, IdentityProvider, type IdentitySubject } from './p
 type CheckRow = typeof identityChecks.$inferSelect;
 interface Subject extends IdentitySubject {
   consentAt: Date | null;
-  available: IdentityCheckType[];
+  available: RunnableCheckType[];
   bankAccountName?: string;
 }
 
@@ -78,7 +78,7 @@ export class ChecksService {
   }
 
   /** `runBy` is null when it runs by itself. */
-  async run(subjectType: KycSubjectType, subjectId: string, type: IdentityCheckType, runBy: string | null): Promise<CheckRow> {
+  async run(subjectType: KycSubjectType, subjectId: string, type: RunnableCheckType, runBy: string | null): Promise<CheckRow> {
     const subject = await this.subject(subjectType, subjectId);
     if (!subject.available.includes(type)) throw invalid('type', 'This check does not apply here');
     // A bank account's name is already ours, and a company's registration is public.
@@ -108,7 +108,7 @@ export class ChecksService {
     return { status: result === 'match' ? 'passed' : 'mismatch', reference: null, comparisons: [{ field: 'name', result }] };
   }
 
-  private async ask(type: IdentityCheckType, subject: Subject): Promise<IdentityResult> {
+  private async ask(type: RunnableCheckType, subject: Subject): Promise<IdentityResult> {
     try {
       return await this.provider.check(type, subject);
     } catch (error) {
@@ -122,7 +122,10 @@ export class ChecksService {
   async runAutomatically(subjectType: 'customer' | 'driver', subjectId: string) {
     if (!(await this.settings.get()).autoNinCheck) return;
     const { available, consentAt } = await this.subject(subjectType, subjectId);
-    if (consentAt && available.includes('nin')) await this.run(subjectType, subjectId, 'nin', null);
+    if (!consentAt || !available.includes('nin')) return;
+    const nin = await this.run(subjectType, subjectId, 'nin', null);
+    // Whose NIN it is comes from the names. That the person holding the phone is them comes from the face.
+    if (nin.status === 'passed') await this.run(subjectType, subjectId, 'face_match', null);
   }
 
   /** Newest first. */

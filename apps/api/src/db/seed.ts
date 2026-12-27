@@ -19,6 +19,7 @@ import type { Actor, UserRow } from '../common/auth.js';
 import { hashPassword } from '../common/crypto.js';
 import { DAY, HOUR, MINUTE, iso, lagosDate, lagosTime } from '../common/time.js';
 import { config } from '../config.js';
+import { LivenessService } from '../identity/liveness.js';
 import { Jobs } from '../jobs.js';
 import { Gateway } from '../payments/gateway.js';
 import { PaymentsService } from '../payments/payments.service.js';
@@ -68,6 +69,7 @@ const [kyc, kycDesk, fleet, walletDesk, approvals, wallets, community, directory
   app.get(CommunityService),
   app.get(DirectoryService),
 ];
+const liveness = app.get(LivenessService);
 const gateway = app.get(Gateway) as SandboxGateway;
 const passwordHash = await hashPassword(PASSWORD);
 
@@ -104,6 +106,13 @@ async function user(legalName: string): Promise<UserRow> {
   return row!;
 }
 
+/** Goes through the liveness check. The test provider fails one photo sent four times, and is down for numbers ending in 9999. */
+async function faceCheck(who: UserRow, honest = true): Promise<string | null> {
+  const { id, steps } = await liveness.start(who);
+  const photos = steps.map((_, i) => Buffer.concat([PIXEL, Buffer.from([honest ? i : 0])]));
+  return (await liveness.submit(who, id, photos)).selfieFileId;
+}
+
 async function driver(legalName: string, car: [make: string, model: string, year: number, colour: string, plate: string, capacity: number], approve = true) {
   const row = await user(legalName);
   const upload = async (purpose: 'identity' | 'licence' | 'selfie' | 'vehicle') => (await files.save(row.id, purpose, PIXEL)).id;
@@ -116,7 +125,7 @@ async function driver(legalName: string, car: [make: string, model: string, year
     licenceNumber: `ABC${row.phone.slice(-6)}`,
     licenceExpiresOn: nextYear,
     licenceFileId: await upload('licence'),
-    selfieFileId: await upload('selfie'),
+    selfieFileId: approve ? (await faceCheck(row))! : await upload('selfie'),
     identityCheckConsent: approve, // Peter has not agreed to it
   });
   const [make, model, year, colour, plateNumber, capacity] = car;
@@ -154,22 +163,23 @@ const chidi = await user('Chidi Nwosu');
 const halima = await user('Halima Yusuf');
 const emeka = await user('Emeka Obi');
 const bola = await user('Bola Adeyemi');
-async function verify(who: UserRow, identityNumber: string) {
+async function verify(who: UserRow, identityNumber: string, live = true, phone = who.phone) {
   await kyc.submit(who, {
     dateOfBirth: '1994-08-21',
     identityType: 'nin',
     identityNumber,
     identityFileId: (await files.save(who.id, 'identity', PIXEL)).id,
-    selfieFileId: (await files.save(who.id, 'selfie', PIXEL)).id,
+    selfieFileId: live ? (await faceCheck({ ...who, phone }))! : (await files.save(who.id, 'selfie', PIXEL)).id,
     address: '14 Adetokunbo Ademola Crescent, Wuse 2, Abuja',
     identityCheckConsent: true,
   });
 }
 await verify(amaka, '22222220001');
 await verify(chidi, '22222220002');
-await verify(tunde, '22222220003');
+await verify(tunde, '22222220003', false); // an ordinary selfie
 await verify(halima, '22222221111'); // does not match
-await verify(emeka, '22222220000'); // no such number
+await verify(emeka, '22222220000', true, '+2348030009999'); // no such number
+for (let i = 0; i < 3; i++) await faceCheck(bola, false); // held up a photo three times first
 await verify(bola, '22222220002'); // the same number as Chidi
 await kycDesk.decide(staff.verifier, `customer_${amaka.id}`, { decision: 'approve' });
 await kycDesk.decide(staff.verifier, `customer_${chidi.id}`, { decision: 'approve' });
@@ -421,6 +431,8 @@ await community.announce(staff.support, {
   body: 'Seats go quickly in the last week of December. Book early.',
   audience: 'customers',
 });
+// Chidi's face photos are old enough to be deleted.
+await db.orm.execute(sql`update liveness_checks set created_at = created_at - interval '31 days', finished_at = finished_at - interval '31 days', consent_at = consent_at - interval '31 days' where user_id = ${chidi.id}`);
 await jobs.runAll();
 await app.close();
 

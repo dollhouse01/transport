@@ -184,6 +184,10 @@ export class CommunityService {
           from payments p join bookings b on b.id = p.booking_id
           where p.status = 'failed' and p.failure_reason <> 'Never paid' and p.created_at > now() - interval '1 day'
           group by b.passenger_id having count(*) >= 5
+        union all
+        select 'failed_liveness', user_id, 'Failed ' || count(*) || ' liveness checks in 24 hours', 'high'
+          from liveness_checks where status = 'failed' and created_at > now() - interval '1 day'
+          group by user_id having count(*) >= 3
       ) found
       where not exists (
         select 1 from risk_flags r where r.user_id = found.user_id and r.kind = found.kind
@@ -243,7 +247,7 @@ export class CommunityService {
 const reviewQuery = listQuery.extend({ userId: uuid.optional(), maxRating: z.coerce.number().int().min(1).max(5).optional() });
 const flagQuery = listQuery.extend({
   userId: uuid.optional(),
-  kind: z.enum(['shared_identity', 'shared_bank_account', 'identity_mismatch', 'many_cancellations', 'many_no_shows', 'failed_payments']).optional(),
+  kind: z.enum(['shared_identity', 'shared_bank_account', 'identity_mismatch', 'many_cancellations', 'many_no_shows', 'failed_payments', 'failed_liveness']).optional(),
 });
 const flagDecision = z.object({ status: z.enum(['cleared', 'confirmed']), note: text(1000, 3) });
 const announcement = shape<AnnouncementRequest>()(

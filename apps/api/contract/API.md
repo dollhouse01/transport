@@ -51,6 +51,22 @@ An access token lasts 15 minutes and a refresh token 30 days. A refresh token wo
 | `GET /support/tickets` | `PageQuery` | `Page<Ticket>` |
 | `GET /support/tickets/:id` | | `Ticket` |
 
+## Liveness check for passengers and drivers
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `POST /liveness-checks` | `StartLivenessRequest` | `LivenessCheck` with the steps to show; 429 `LIVENESS_LIMIT` after 5 failed tries in 24 hours |
+| `POST /liveness-checks/:id/photos` | multipart: one `photos` file for each step, in order (JPEG, PNG or WebP, at most 3 MB each) | `LivenessCheck` with the result |
+| `GET /liveness-checks/:id` | | `LivenessCheck`; for when the reply above was lost |
+
+1. Ask for consent on its own screen, before the camera opens, then start the check.
+2. Show each step, and take the photo when the phone sees the movement. Send all photos together within 5 minutes.
+3. On `passed` or `unavailable`, send `selfieFileId` with `POST /kyc` or `POST /drivers/verification`, within 7 days. On `failed`, show why and start a new check.
+
+Sending the photos again returns the first result. When `PublicConfig.livenessRequired` is on, any other selfie is refused with 409 `LIVENESS_REQUIRED`. The photos are encrypted and deleted after 30 days; the selfie stays with the verification.
+
+In test mode a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
+
 ## Identity check (KYC) for passengers
 
 | Endpoint | Request | Reply |
@@ -240,6 +256,8 @@ All under `/admin`, with an admin token. **R** reads and **W** changes; `super_a
 | `POST /admin/kyc/:id/decision` | `VerificationDecisionRequest` | `KycCaseDetail`; a driver's is the same as `driver-decision` |
 | `POST /admin/files` | multipart `file` | `FileRef`; for company papers |
 | `GET /admin/files/:id` | | the file; every view is written to the audit log |
+
+`KycCaseDetail.liveness` has the photos of the liveness check and what the provider said. It cannot be run from the console. A face match runs by itself after a NIN check that passed.
 
 A check never decides anything: an admin does. `unavailable` means the provider gave no answer, so try again later. The full NIN is never shown to anyone. Until a real provider is connected the `test` one answers by the last four digits of the number: 0000 not found, 1111 mismatch, 9999 unavailable, anything else passed.
 

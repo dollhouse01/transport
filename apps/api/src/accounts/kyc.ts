@@ -10,6 +10,7 @@ import { shape, text, valid } from '../common/validation.js';
 import { Db, type Queries } from '../db/db.js';
 import { customerKyc, driverProfiles } from '../db/schema.js';
 import { ChecksService } from '../identity/checks.service.js';
+import { LivenessService } from '../identity/liveness.js';
 import { FilesService } from './files.service.js';
 import { identityColumns, identityFields, ninHasElevenDigits } from './identity.js';
 
@@ -43,6 +44,7 @@ export class KycService {
     private readonly files: FilesService,
     private readonly settings: SettingsService,
     private readonly checks: ChecksService,
+    private readonly liveness: LivenessService,
   ) {}
 
   mine = (user: UserRow) => customerKycOf(this.db.orm, user.id);
@@ -59,6 +61,7 @@ export class KycService {
     if (input.dateOfBirth >= lagosDate()) throw invalid('dateOfBirth', 'Check this date');
     await this.files.requireOwn(user.id, { identityFileId: input.identityFileId }, ['identity']);
     await this.files.requireOwn(user.id, { selfieFileId: input.selfieFileId }, ['selfie']);
+    const liveness = await this.liveness.ofSelfie(user.id, input.selfieFileId);
     const values = {
       ...input,
       ...identityColumns(input.identityType, identityNumber),
@@ -80,6 +83,7 @@ export class KycService {
         })
         .returning();
       if (!saved.length) throw wrongState('Your identity is already approved or suspended. Contact support to change it.');
+      await this.liveness.record(tx, 'customer', liveness, values.submittedAt);
       tx.afterCommit(() => this.checks.runAutomatically('customer', user.id));
       return customerKycOf(tx, user.id);
     });

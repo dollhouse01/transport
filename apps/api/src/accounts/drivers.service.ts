@@ -14,6 +14,7 @@ import { fetchIn } from '../common/views.js';
 import { Db, type Queries } from '../db/db.js';
 import { driverProfiles, trips, vehicleDocuments, vehicles } from '../db/schema.js';
 import { ChecksService } from '../identity/checks.service.js';
+import { LivenessService } from '../identity/liveness.js';
 import { FilesService } from './files.service.js';
 import { identityColumns } from './identity.js';
 
@@ -71,6 +72,7 @@ export class DriversService {
     private readonly db: Db,
     private readonly files: FilesService,
     private readonly checks: ChecksService,
+    private readonly liveness: LivenessService,
   ) {}
 
   private async profile(userId: string) {
@@ -89,6 +91,7 @@ export class DriversService {
     await this.files.requireOwn(userId, { identityFileId: input.identityFileId }, ['identity']);
     await this.files.requireOwn(userId, { licenceFileId: input.licenceFileId }, ['licence']);
     await this.files.requireOwn(userId, { selfieFileId: input.selfieFileId }, ['selfie']);
+    const liveness = await this.liveness.ofSelfie(userId, input.selfieFileId);
 
     const { identityNumber, identityCheckConsent, ...rest } = input;
     const values = {
@@ -101,9 +104,8 @@ export class DriversService {
       reviewedAt: null,
       reviewedBy: null,
     };
-    const saved = await this.db.tx((tx) => {
-      tx.afterCommit(() => this.checks.runAutomatically('driver', userId));
-      return tx
+    const saved = await this.db.tx(async (tx) => {
+      const rows = await tx
         .insert(driverProfiles)
         .values({ userId, ...values })
         .onConflictDoUpdate({
@@ -113,6 +115,11 @@ export class DriversService {
           setWhere: inArray(driverProfiles.status, ['pending', 'needs_update', 'rejected', 'expired']),
         })
         .returning();
+      if (rows.length) {
+        await this.liveness.record(tx, 'driver', liveness, values.submittedAt);
+        tx.afterCommit(() => this.checks.runAutomatically('driver', userId));
+      }
+      return rows;
     });
     if (!saved.length) {
       throw wrongState('Your verification is already approved or suspended. Contact support to change it.');
