@@ -1425,7 +1425,7 @@ export interface LivenessReview {
   status: 'passed' | 'unavailable';
   /** Empty when it passed, and when the check could not run. */
   doubts: LivenessDoubt[];
-  /** A check on the website is easier to fool, so look closer. */
+  /** A check on the website is easier to fool, so look closer. "app" is a hint and no proof: a program can pretend to be the app. */
   source: 'app' | 'web';
   /** "ride2geda" is our own check. "test" means nothing. */
   provider: string;

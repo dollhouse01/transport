@@ -25,7 +25,8 @@ useApp(async () => {
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
-const web = { 'X-InterRide-Server-Key': 'k'.repeat(32) };
+const web = { Origin: 'http://localhost:3000' };
+const webServer = { 'X-InterRide-Server-Key': 'k'.repeat(32) };
 async function start(who: Caller, headers = {}): Promise<LivenessCheck> {
   return (await call('POST', '/liveness-checks', who, { faceCheckConsent: true }, headers)).body;
 }
@@ -145,5 +146,8 @@ test('a check on the website counts for passengers, and for drivers only when th
   await applyToDrive(who, 4, { selfieFileId });
 
   await ok('PATCH', '/admin/settings', superAdmin, { webLiveness: 'nobody' });
-  assert.equal((await start(await signUp(), web) as any).error.code, 'LIVENESS_REQUIRED');
+  for (const headers of [web, webServer, { 'Sec-Fetch-Site': 'same-site' }]) {
+    assert.equal(((await start(await signUp(), headers)) as any).error.code, 'LIVENESS_REQUIRED');
+  }
+  assert.equal((await start(await signUp())).status, 'waiting');
 });

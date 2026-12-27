@@ -80,7 +80,7 @@ What a photo needs: the shorter side at least 480 pixels (768 × 1024 is good), 
 
 Ask for a little more than "clear": a turn of about 25°, a nod of about 15°. Past 45° the face gets hard to compare. The first photo should have open eyes and no smile.
 
-A check passed on by a server that knows `WEB_SERVER_KEY` is marked as done on the website. `PublicConfig.webLiveness` says who may: `nobody` (starting one answers 409 `LIVENESS_REQUIRED`), `passengers` (the default; a driver's does not count when the check is required) or `everyone`.
+A check started from a browser (its request has an `Origin` or `Sec-Fetch-Site` header) or passed on by a server that knows `WEB_SERVER_KEY` is marked as done on the website. The app must not send those headers. Somebody with a program of their own can leave them out, so `app` is a hint and no proof. `PublicConfig.webLiveness` says who may: `nobody` (starting one answers 409 `LIVENESS_REQUIRED`), `passengers` (the default; a driver's does not count when the check is required) or `everyone`.
 
 While `LivenessCheck.test` is true, the test provider answers: a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
 

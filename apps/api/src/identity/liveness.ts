@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { LivenessCheck, LivenessReview, LivenessStep, StartLivenessRequest } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
 import { CurrentUser, type UserRow } from '../common/auth.js';
-import { fromWebServer } from '../common/caller-address.js';
+import { fromBrowser } from '../common/caller-address.js';
 import { ApiException, conflict, invalid, notFound, wrongState } from '../common/errors.js';
 import { RateLimit } from '../common/rate-limit.js';
 import { SettingsService } from '../common/settings.js';
@@ -248,7 +248,7 @@ export class LivenessController {
   @Post()
   @RateLimit(10)
   start(@CurrentUser() user: UserRow, @Req() req: Request, @Body(valid(start)) _agreed: StartLivenessRequest) {
-    return this.liveness.start(user, fromWebServer(req) ? 'web' : 'app');
+    return this.liveness.start(user, fromBrowser(req) ? 'web' : 'app');
   }
 
   @Get(':id')

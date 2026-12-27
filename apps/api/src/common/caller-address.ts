@@ -6,10 +6,16 @@ import { config } from '../config.js';
 const digest = (text: string) => createHash('sha256').update(text).digest();
 
 /** Did one of our own web servers pass this call on? */
-export function fromWebServer(req: Request): boolean {
+function fromWebServer(req: Request): boolean {
   const key = req.get('x-interride-server-key');
   return Boolean(config.WEB_SERVER_KEY && key && timingSafeEqual(digest(key), digest(config.WEB_SERVER_KEY)));
 }
+
+/**
+ * Browsers always say where a page that sends something comes from, and the page cannot stop them; the app never does. A
+ * person with a program of their own can leave it out, so "not a browser" is a hint and no proof.
+ */
+export const fromBrowser = (req: Request) => Boolean(req.get('origin') ?? req.get('sec-fetch-site')) || fromWebServer(req);
 
 /**
  * The console and the website call from their own servers, so everyone using them would share one address, and one
