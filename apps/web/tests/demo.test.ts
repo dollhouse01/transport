@@ -24,8 +24,8 @@ async function becomeDriver() {
   const v = await api.addVehicle({ make: 'Toyota', model: 'Corolla', year: 2015, colour: 'Grey', plateNumber: 'ABC 123 DE', capacity: 4, documents: [] });
   await api.demoApproveDriver();
   return (seats = 3) => api.createTrip({
-    vehicleId: v.id, originCityId: 'abuja', destinationCityId: 'kaduna', pickup: { name: 'Kubwa' }, dropoff: { name: 'Kawo' },
-    departureAt: watInstant('2026-12-28', '08:00'), estimatedArrivalAt: watInstant('2026-12-28', '11:00'), seats, farePerSeatKobo: 1000000,
+    vehicleId: v.id, originCityId: 'abuja', destinationCityId: 'gboko', pickup: { name: 'Kubwa' }, dropoff: { name: 'Main Market' },
+    departureAt: watInstant('2026-12-28', '08:00'), estimatedArrivalAt: watInstant('2026-12-28', '15:00'), seats, farePerSeatKobo: 1000000,
   });
 }
 
@@ -98,7 +98,7 @@ test('a failed payment keeps the hold, a good one confirms, and the journey runs
 });
 
 test('a driver needs approval, then runs a trip with a boarding code', async () => {
-  await expect(api.createTrip({ vehicleId: 'x', originCityId: 'abuja', destinationCityId: 'kaduna', pickup: { name: 'a' }, dropoff: { name: 'b' }, departureAt: '', estimatedArrivalAt: '', seats: 1, farePerSeatKobo: 1 })).rejects.toEqual(code('DRIVER_NOT_APPROVED'));
+  await expect(api.createTrip({ vehicleId: 'x', originCityId: 'abuja', destinationCityId: 'gboko', pickup: { name: 'a' }, dropoff: { name: 'b' }, departureAt: '', estimatedArrivalAt: '', seats: 1, farePerSeatKobo: 1 })).rejects.toEqual(code('DRIVER_NOT_APPROVED'));
   const post = await becomeDriver();
   await expect(post(5)).rejects.toEqual(code('VALIDATION_FAILED'));
   const t = await post();
@@ -173,4 +173,37 @@ test('a card payment is never smaller than the gateway takes', () => {
   expect(walletPart(1000000, 0)).toBe(0);
   expect(walletPart(1000000, 995000)).toBe(990000);
   expect(walletPart(1000000, 2000000)).toBe(1000000);
+});
+
+test('short rides around Abuja are on sale and can be offered', async () => {
+  const { items } = await api.searchTrips({ from: 'kubwa', to: 'wuse', date: '2026-12-28' });
+  expect(items).toHaveLength(5);
+  expect(Date.parse(items[0].estimatedArrivalAt) - Date.parse(items[0].departureAt)).toBe(45 * 60000);
+  for (const t of items) expect(t.farePerSeatKobo % 10000).toBe(0);
+});
+
+test('a short ride has its own fee and refund rule', async () => {
+  const [short] = (await api.searchTrips({ from: 'kubwa', to: 'wuse', date: '2026-12-28' })).items;
+  const [long] = await find();
+  expect([short.scope, long.scope]).toEqual(['local', 'intercity']);
+  const b = await api.book({ tripId: short.id, seats: 1 });
+  expect(b.feeKobo).toBe(DEMO_CONFIG.local.fee.type === 'fixed' ? DEMO_CONFIG.local.fee.amountKobo : 0);
+  await api.demoSettlePayment((await api.initializePayment({ bookingId: b.id })).payment.reference, true);
+  now = Date.parse(short.departureAt) - 2 * 3600000;
+  expect((await api.cancellation(b.id)).refundKobo).toBe(b.fareTotalKobo);
+  now += 1.5 * 3600000;
+  expect((await api.cancellation(b.id)).refundKobo).toBe(b.fareTotalKobo / 2);
+});
+
+test('a city also finds rides from its areas, and trips inside one state are only around a city', async () => {
+  const on = (from: string, to: string) => api.searchTrips({ from, to, date: '2026-12-28' }).then((p) => p.items.length);
+  expect(await on('kubwa', 'makurdi')).toBe(5);
+  expect(await on('suleja', 'kubwa')).toBe(0);
+  const post = await becomeDriver();
+  await post();
+  const trip = { pickup: { name: 'One' }, dropoff: { name: 'Two' }, departureAt: watInstant('2026-12-29', '08:00'), estimatedArrivalAt: watInstant('2026-12-29', '09:00'), seats: 2, farePerSeatKobo: 150000 };
+  const vehicleId = (await api.vehicles())[0].id;
+  await expect(api.createTrip({ ...trip, vehicleId, originCityId: 'makurdi', destinationCityId: 'gboko' })).rejects.toEqual(code('VALIDATION_FAILED'));
+  expect(await api.createTrip({ ...trip, vehicleId, originCityId: 'suleja', destinationCityId: 'wuse' })).toMatchObject({ scope: 'local', minOfferKobo: 75000 });
+  expect((await api.searchTrips({ from: 'abuja', to: 'wuse', date: '2026-12-29' })).items.length).toBeGreaterThan(20);
 });

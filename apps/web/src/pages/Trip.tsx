@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { FeeRule, Trip } from '@/api/contract';
 import { dayLabel, naira, parseNaira, seatsLabel } from '@/lib/format';
+import { refundRule, rulesFor } from '@/lib/rules';
 import { tripLook } from '@/lib/status';
 import { api, live, useConfig, useMe, useSession } from '@/state/session';
 import { useAction } from '@/state/useAction';
@@ -24,7 +25,7 @@ function View({ t }: { t: Trip }) {
   const me = useMe();
   const config = useConfig();
   const reviews = useQuery({ queryKey: ['reviews', t.driver.id], queryFn: () => api.reviews(t.driver.id) });
-  const c = config.data?.cancellation;
+  const c = config.data && rulesFor(config.data, t.scope).cancellation;
   const mine = me.data?.id === t.driver.id;
   const open = t.status === 'published' && t.seatsAvailable > 0 && Date.parse(t.departureAt) > Date.now();
   return (
@@ -36,7 +37,7 @@ function View({ t }: { t: Trip }) {
           <dl><dt>Car</dt><dd>{t.vehicle.colour} {carLabel(t.vehicle)}. You see the plate number once you’ve paid.</dd>
             {t.luggageAllowance ? <><dt>Luggage</dt><dd>{t.luggageAllowance}</dd></> : null}{t.notes ? <><dt>From the driver</dt><dd>{t.notes}</dd></> : null}</dl></Card>
         {reviews.data?.items.length ? <Card><h2>What passengers said</h2>{reviews.data.items.slice(0, 5).map((r) => <blockquote key={r.id}><span className="rating"><Star />{r.rating}</span><p>{r.comment ?? 'No comment left.'}</p><cite>{r.reviewer.displayName}, {dayLabel(r.createdAt)}</cite></blockquote>)}</Card> : null}
-        {c ? <Card><h2>If you cancel</h2><p>{c.fullRefundHoursBefore} hours or more before departure, the whole fare comes back. Later than that, {c.lateRefundPercent}% of it. The booking fee {c.feeRefundable ? 'comes back too' : 'is not refunded'}. If the driver cancels, you get everything back.</p></Card> : null}
+        {c ? <Card><h2>If you cancel</h2><p>{refundRule(c)} If the driver cancels, you get everything back.</p></Card> : null}
       </div>
       <aside id="deal">
         {mine ? <Card><h2>This is your ride</h2><p>See your passengers and offers, or change it.</p><ButtonLink to={`/drive/${t.id}`} wide>Manage this ride</ButtonLink></Card>
@@ -68,7 +69,7 @@ function Deal({ t, start }: { t: Trip; start: number }) {
   const unverified = !!config.data?.customerKycRequired && !!me.data && me.data.kycStatus !== 'approved';
   const act = (run: () => void) => (status === 'signed-in' ? run() : signIn());
   const fare = full * seats;
-  const fee = config.data ? feeOf(config.data.fee, fare) : null;
+  const fee = config.data ? feeOf(rulesFor(config.data, t.scope).fee, fare) : null;
   return (
     <Card className="deal">
       <div className="price big"><b>{naira(full)}</b><span>per seat</span></div>
@@ -85,7 +86,7 @@ function Deal({ t, start }: { t: Trip; start: number }) {
           <input type="range" aria-label="Your price per seat" min={low / 100} max={full / 100} step={100} value={Math.min(full, Math.max(low, amount ?? low)) / 100} onChange={(e) => setText(e.target.value)} />
           <Field label="Your price per seat (₦)" inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} error={tried ? wrong : null} hint={`From ${naira(low)} to ${naira(full)}. Sending an offer doesn’t hold a seat.`} />
           <Problem of={offer.error} />
-          <Button type="submit" kind="gold" wide busy={offer.isPending} disabled={status === 'loading' || unverified}>Send offer</Button>
+          <Button type="submit" kind="lime" wide busy={offer.isPending} disabled={status === 'loading' || unverified}>Send offer</Button>
         </form>
       )}
       {status === 'signed-out' ? <p className="muted">You’ll log in or sign up first.</p> : null}

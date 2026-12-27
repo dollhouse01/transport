@@ -15,7 +15,7 @@ export const makeClient = () => new QueryClient({
   },
 });
 
-const TOKEN = 'interride.session';
+const TOKEN = 'ride2geda.session';
 /** Storage can be switched off in a browser. Then the sign-in simply lasts until the page closes. */
 const memory = new Map<string, string>();
 const load = (key: string) => { try { return localStorage.getItem(key); } catch { return memory.get(key) ?? null; } };
@@ -27,13 +27,13 @@ const tokens: TokenStore = {
   get: async () => JSON.parse(load(TOKEN) ?? 'null') as SavedSession | null,
   set: async (s) => save(TOKEN, s && JSON.stringify(s)),
   // A refresh token works once, and using it twice ends the sign-in. So tabs take turns.
-  exclusive: (work) => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('interride.refresh', work) as ReturnType<typeof work> : work()),
+  exclusive: (work) => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('ride2geda.refresh', work) as ReturnType<typeof work> : work()),
 };
 
 let signedOut: () => void = () => {};
 const http = BASE ? new HttpApi(BASE, tokens, () => signedOut()) : null;
 /** Set only when the site was built without a server address. */
-export const demo = http ? null : new DemoBackend({ load: async () => load('interride.demo'), save: async (json) => save('interride.demo', json), latencyMs: 180 });
+export const demo = http ? null : new DemoBackend({ load: async () => load('ride2geda.demo'), save: async (json) => save('ride2geda.demo', json), latencyMs: 180 });
 export const api: InterRideApi = http ?? demo!;
 
 type Status = 'loading' | 'signed-out' | 'signed-in';

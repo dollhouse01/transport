@@ -81,7 +81,7 @@ function ProfileForm({ m }: { m: NonNullable<ReturnType<typeof useMe>['data']> }
       <Card><div className="driver"><Avatar of={{ displayName: m.legalName, photoFileId: m.photoFileId }} size={72} /><div><h2>{m.legalName}</h2><p className="muted">{m.phone}{m.phoneVerified ? ', verified' : ''}</p></div></div>
         <FileField label="Your photo" purpose="profile_photo" value={m.photoFileId} onChange={(id) => photo.mutate(id)} hint="Helps drivers and passengers find each other" /><Problem of={photo.error} />
         <Field label="Email" type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={tried ? errors.email : null} hint="Payment receipts are sent here." /></Card>
-      <Card><h2>Emergency contact</h2><p className="muted">Someone InterRide’s team can call if something goes wrong on a trip.</p>
+      <Card><h2>Emergency contact</h2><p className="muted">Someone Ride2Geda’s team can call if something goes wrong on a trip.</p>
         <Field label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={tried ? errors.name : null} /><Field label="Mobile number" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} error={tried ? errors.phone : null} /><Field label="Relationship (optional)" value={f.relationship} onChange={(e) => setF({ ...f, relationship: e.target.value })} /></Card>
       <Problem of={save.error} />{save.isSuccess ? <Notice title="Saved" /> : null}<Button type="submit" busy={save.isPending}>Save</Button>
       <p>Identity check: <Link to="/identity">{m.kycStatus === 'approved' ? 'See it' : 'Verify who you are'}</Link> <Chip {...verificationLook[m.kycStatus]} /></p>

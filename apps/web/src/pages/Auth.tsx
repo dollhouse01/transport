@@ -28,7 +28,7 @@ export function Login() {
   const submit = (e: FormEvent) => { e.preventDefault(); setTried(true); if (f.identifier.trim() && f.password) login.mutate(); };
   return (
     <Frame title="Log in">
-      {demo ? <div className="demo"><p><b>Demo.</b> Look around with a made-up account that can ride and drive.</p><Button kind="gold" wide busy={sample.isPending} onClick={() => sample.mutate()}>Use the sample account</Button></div> : null}
+      {demo ? <div className="demo"><p><b>Demo.</b> Look around with a made-up account that can ride and drive.</p><Button kind="lime" wide busy={sample.isPending} onClick={() => sample.mutate()}>Use the sample account</Button></div> : null}
       <form className="stack" onSubmit={submit} noValidate>
         <Field label="Phone number or email" autoComplete="username" value={f.identifier} onChange={(e) => setF({ ...f, identifier: e.target.value })} error={tried && !f.identifier.trim() ? 'Enter your phone number or email.' : null} />
         <Field label="Password" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} error={tried && !f.password ? 'Enter your password.' : null} />

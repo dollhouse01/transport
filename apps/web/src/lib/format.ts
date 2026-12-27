@@ -57,3 +57,6 @@ export function agoLabel(iso: string, now = Date.now()): string {
 }
 
 export const seatsLabel = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`;
+
+/** "45 min", "5 h", "1 h 30 min". */
+export const spell = (minutes: number) => [Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} h` : '', minutes % 60 ? `${minutes % 60} min` : ''].filter(Boolean).join(' ') || '0 min';

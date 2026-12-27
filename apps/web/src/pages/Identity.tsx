@@ -25,7 +25,7 @@ export function IdentityPage() {
           {open ? <UnlessLiveSelfie><Form name={m.legalName} kyc={k} /></UnlessLiveSelfie> : <div className="lines">
             {k.identityNumberMasked ? <Line label={IDENTITY_TYPES.find((t) => t.value === k.identityType)?.label ?? 'ID'} value={k.identityNumberMasked} /> : null}
             {k.submittedAt ? <Line label="Sent" value={dateTimeLabel(k.submittedAt)} /> : null}</div>}
-          {k.status === 'pending' ? <><p>We’re checking your details. You’ll get a notification.</p><DemoControl title="Approve my identity" hint="On the live site, InterRide’s team reviews it." run={(d) => d.demoApproveKyc()} /></> : null}</Card>
+          {k.status === 'pending' ? <><p>We’re checking your details. You’ll get a notification.</p><DemoControl title="Approve my identity" hint="On the live site, Ride2Geda’s team reviews it." run={(d) => d.demoApproveKyc()} /></> : null}</Card>
       );
     }}</Loaded></div>
   );
@@ -57,8 +57,8 @@ function Form({ name, kyc }: { name: string; kyc: CustomerKyc }) {
       <FileField label="Photo of your ID" purpose="identity" value={files.id} onChange={(id) => setFiles((p) => ({ ...p, id }))} error={tried} />
       <FileField label="Selfie" purpose="selfie" hint="Your face, in good light, without a cap or sunglasses" value={files.selfie} onChange={(selfie) => setFiles((p) => ({ ...p, selfie }))} error={tried} />
       {show('files') ? <p className="err">{errors.files}</p> : null}
-      <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to InterRide checking these details with the authority that issued my ID.</Tick>
-      <p className="muted">Only InterRide’s reviewers see these. Drivers never see your documents.</p>
+      <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to Ride2Geda checking these details with the authority that issued my ID.</Tick>
+      <p className="muted">Only Ride2Geda’s reviewers see these. Drivers never see your documents.</p>
       <Problem of={send.error} /><Button type="submit" busy={send.isPending}>Send for review</Button>
     </form>
   );

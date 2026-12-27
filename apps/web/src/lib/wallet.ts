@@ -11,6 +11,6 @@ export function walletPart(totalKobo: Kobo, availableKobo: Kobo): Kobo {
 }
 
 export const entryLabel: Record<WalletEntryType, string> = {
-  top_up: 'Money added', refund: 'Refund', goodwill_credit: 'Credit from InterRide', promo_credit: 'Promotion code', credit_expired: 'Credit expired',
-  booking_payment: 'Paid for a booking', booking_released: 'Returned from an unpaid booking', adjustment: 'Correction by InterRide',
+  top_up: 'Money added', refund: 'Refund', goodwill_credit: 'Credit from Ride2Geda', promo_credit: 'Promotion code', credit_expired: 'Credit expired',
+  booking_payment: 'Paid for a booking', booking_released: 'Returned from an unpaid booking', adjustment: 'Correction by Ride2Geda',
 };

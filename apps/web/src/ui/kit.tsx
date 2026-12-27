@@ -3,7 +3,7 @@ import { Link, type LinkProps } from 'react-router';
 import { AppError } from '@/api/client';
 import { Icon, type IconName } from './Icon';
 
-type Kind = 'main' | 'gold' | 'plain' | 'danger' | 'text';
+type Kind = 'main' | 'lime' | 'plain' | 'danger' | 'text';
 export function Button({ kind = 'main', busy, icon, wide, children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: Kind; busy?: boolean; icon?: IconName; wide?: boolean }) {
   return (
     <button type="button" {...rest} disabled={rest.disabled || busy} aria-busy={busy} className={`btn ${kind} ${wide ? 'wide' : ''} ${className}`}>
@@ -87,7 +87,7 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
 }
 
 export function useTitle(title: string) {
-  useEffect(() => { document.title = title.includes('InterRide') ? title : `${title} | InterRide`; }, [title]);
+  useEffect(() => { document.title = title.includes('Ride2Geda') ? title : `${title} | Ride2Geda`; }, [title]);
 }
 
 /** Milliseconds until an instant, counting down each second. Never below zero. */

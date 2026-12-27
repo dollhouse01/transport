@@ -42,7 +42,7 @@ export function SearchPage() {
 
   if (!ready) return (
     <>
-      <section className="top yellow"><div className="in"><h1>Where are you going?</h1></div></section>
+      <section className="top lime"><div className="in"><h1>Where are you going?</h1></div></section>
       <div className="in lift"><SearchBar start={{ from, to, date, seats }} /></div>
       <section className="in band center"><p className="muted">Choose where you’re leaving from and going to, and we’ll show the rides. Or see <Link to="/routes">popular rides</Link>.</p></section>
     </>
@@ -56,7 +56,7 @@ export function SearchPage() {
           <summary>Sort and filter{filtered ? ' (on)' : ''}<Icon name="down" size={18} /></summary>
           <fieldset className="radios"><legend>Sort by</legend>{([['departure', 'Earliest departure'], ['fare', 'Lowest fare'], ['rating', 'Best rated driver']] as const).map(([v, l]) => <label key={v}><input type="radio" name="sort" checked={sort === v} onChange={() => set({ sort: v === 'departure' ? '' : v })} />{l}</label>)}</fieldset>
           <fieldset className="radios"><legend>Leaving</legend>{TIMES.map((t) => <label key={t[2]}><input type="radio" name="time" checked={time === t} onChange={() => set({ after: t[0] })} />{t[2]}</label>)}</fieldset>
-          <Select label="Highest fare" value={q.get('max') ?? ''} onChange={(e) => set({ max: e.target.value })} options={[{ value: '', label: 'Any fare' }, ...[5000, 8000, 10000, 12000, 15000, 20000, 30000].map((n) => ({ value: String(n), label: `Up to ${naira(n * 100)}` }))]} />
+          <Select label="Highest fare" value={q.get('max') ?? ''} onChange={(e) => set({ max: e.target.value })} options={[{ value: '', label: 'Any fare' }, ...[1000, 2000, 3000, 5000, 8000, 10000, 12000, 15000, 20000, 30000].map((n) => ({ value: String(n), label: `Up to ${naira(n * 100)}` }))]} />
           <Select label="Driver rating" value={rating} onChange={(e) => set({ rating: e.target.value })} options={[{ value: '', label: 'Any rating' }, { value: '4', label: '4.0 and up' }, { value: '4.5', label: '4.5 and up' }]} />
           {filtered ? <Button kind="text" onClick={() => set({ after: '', max: '', rating: '', car: '' })}>Clear filters</Button> : null}
         </details>

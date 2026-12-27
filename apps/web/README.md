@@ -1,4 +1,4 @@
-# InterRide website
+# Ride2Geda website
 
 The public site for passengers and drivers: search rides, agree a fare, book and pay, publish a ride, run a trip, driver verification and payouts. The admin console is in `apps/admin`, the backend in `apps/api`.
 
@@ -35,12 +35,14 @@ The build writes finished HTML for the home page, the help pages and each popula
 | `src/api/contract.ts` | The backend's types, copied from `apps/api/contract/interride-api.ts`. Never edit it here |
 | `src/api/http.ts` | The live API: sign-in renewal, safe repeats of payments and offers |
 | `src/api/demo.ts` | The demo backend, with the same rules |
+| `src/lib/rules.ts` | Short rides around a city and long trips have different fees and refund rules; this picks the right one |
 | `src/pages`, `src/ui` | Pages and shared pieces. All styling is in `src/styles.css` |
 
 `http.ts` and `demo.ts` started as copies of the mobile app's.
 
 ## Rules the code keeps
 
+- Lime is a background, never text on white (contrast 1.4). Text on lime is navy.
 - The server decides. Buttons come from the `can` part of each record, and a payment counts only when `GET /payments/:reference` says so.
 - Money is whole kobo. Times are Nigerian time whatever the computer says.
 - A refresh token works once, so browser tabs take turns to renew the sign-in (`navigator.locks`) and share the result. Renew only when the access token runs out: a page closed before the answer arrives loses the sign-in.

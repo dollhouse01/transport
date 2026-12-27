@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import type { Booking, FilePurpose, PublicDriver, PublicUser, Trip } from '@/api/contract';
-import { dayLabel, naira, seatsLabel, timeLabel } from '@/lib/format';
+import { dayLabel, naira, seatsLabel, spell, timeLabel } from '@/lib/format';
 import { api, demo, live, useConfig, useSession } from '@/state/session';
 import { useAction } from '@/state/useAction';
 import { Icon, Star } from './Icon';
@@ -12,7 +12,7 @@ export const route = (t: Pick<Trip, 'origin' | 'destination'>) => `${t.origin.na
 export const carLabel = (v: { make: string; model: string; year: number }) => `${v.make} ${v.model} ${v.year}`;
 export function duration(t: Pick<Trip, 'departureAt' | 'estimatedArrivalAt'>) {
   const min = Math.round((Date.parse(t.estimatedArrivalAt) - Date.parse(t.departureAt)) / 60000);
-  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  return spell(min);
 }
 
 export function Avatar({ of: u, size = 44 }: { of: Pick<PublicUser, 'displayName' | 'photoFileId'>; size?: number }) {
@@ -100,7 +100,7 @@ export function ReasonDialog({ open, onClose, title, body, children, reasons, co
 /** Around a form that takes a selfie. The live one that the server may ask for needs the app's camera steps. */
 export function UnlessLiveSelfie({ children }: { children: ReactNode }) {
   return useConfig().data?.livenessRequired
-    ? <Notice tone="wait" title="Do this check in the InterRide app">It includes a live selfie, which only the app can take. Log in there with the same phone number, and the result shows here too.</Notice>
+    ? <Notice tone="wait" title="Do this check in the Ride2Geda app">It includes a live selfie, which only the app can take. Log in there with the same phone number, and the result shows here too.</Notice>
     : children;
 }
 

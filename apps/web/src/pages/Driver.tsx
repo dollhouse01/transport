@@ -30,7 +30,7 @@ export function DriverPage() {
         {['not_submitted', 'needs_update', 'rejected', 'expired'].includes(x.status) || again ? <UnlessLiveSelfie><VerifyForm done={() => setAgain(false)} /></UnlessLiveSelfie> : x.status === 'approved' ? <Button kind="text" onClick={() => setAgain(true)}>Send new documents</Button> : null}</Card>}</Loaded>
       <Loaded q={cars}>{(list) => <Card><div className="headrow"><h2>Your cars</h2><Button kind="plain" icon="plus" onClick={() => setCar('new')}>Add a car</Button></div>
         {list.length ? list.map((c) => <div key={c.id} className="carrow"><div><b>{carLabel(c)}</b><p className="muted">{c.plateNumber}, {c.colour}, {c.capacity} passenger seats</p>{c.reason ? <p className="err">{c.reason}</p> : null}</div><Chip {...verificationLook[c.status]} /><Button kind="text" onClick={() => setCar(c)}>Change</Button></div>) : <p>Add the car you’ll drive, with its papers.</p>}</Card>}</Loaded>
-      {waiting ? <DemoControl title="Approve my documents" hint="On the live site, InterRide’s team reviews them." run={(d) => d.demoApproveDriver()} /> : null}
+      {waiting ? <DemoControl title="Approve my documents" hint="On the live site, Ride2Geda’s team reviews them." run={(d) => d.demoApproveDriver()} /> : null}
       <Payouts />
       <Dialog open={!!car} onClose={() => setCar(null)} title={car === 'new' ? 'Add a car' : 'Change car details'}>{car ? <CarForm old={car === 'new' ? undefined : car} done={() => setCar(null)} /> : null}</Dialog>
     </div>
@@ -65,8 +65,8 @@ function VerifyForm({ done }: { done: () => void }) {
       <FileField label="Photo of your ID" purpose="identity" value={files.id} onChange={(id) => setFiles((p) => ({ ...p, id }))} error={tried} /><FileField label="Photo of your licence" purpose="licence" value={files.licence} onChange={(licence) => setFiles((p) => ({ ...p, licence }))} error={tried} />
       <FileField label="Selfie" purpose="selfie" hint="Your face, in good light, without a cap or sunglasses" value={files.selfie} onChange={(selfie) => setFiles((p) => ({ ...p, selfie }))} error={tried} />
       {show('files') ? <p className="err">{errors.files}</p> : null}
-      <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to InterRide checking these details with the authorities that issued them.</Tick>
-      <p className="muted">Only InterRide’s reviewers see these. Passengers see that you’re verified, not your documents.</p>
+      <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to Ride2Geda checking these details with the authorities that issued them.</Tick>
+      <p className="muted">Only Ride2Geda’s reviewers see these. Passengers see that you’re verified, not your documents.</p>
       <Problem of={send.error} /><Button type="submit" busy={send.isPending}>Send for review</Button>
     </form>
   );

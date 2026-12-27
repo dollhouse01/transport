@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AppError } from '@/api/client';
 import type { Booking, TopUp } from '@/api/contract';
 import { agoLabel, countdown, dateTimeLabel, naira, seatsLabel, timeLabel } from '@/lib/format';
+import { refundRule, rulesFor } from '@/lib/rules';
 import { bookingLook } from '@/lib/status';
 import { walletPart } from '@/lib/wallet';
 import { api, demo, live, useConfig } from '@/state/session';
@@ -24,7 +25,7 @@ const REASONS = ['My plans changed', 'I found another way to travel', 'I booked 
 const NEWS: Partial<Record<Booking['status'], [string, string]>> = {
   expired: ['The seat hold ended', 'Payment was not completed in time, so the seat went back on sale. You can book again if seats are left.'],
   cancelled: ['This booking was cancelled', 'Nothing more is needed from you.'],
-  refund_pending: ['Your refund is on its way', 'Money for your InterRide wallet is there within minutes. A card or bank account can take a few working days.'],
+  refund_pending: ['Your refund is on its way', 'Money for your Ride2Geda wallet is there within minutes. A card or bank account can take a few working days.'],
   disputed: ['We’re looking into it', 'The driver’s payment is on hold until our team has decided. You’ll get a notification.'],
   no_show: ['You were marked as a no-show', 'If that’s wrong, report a problem and our team will look into it.'],
 };
@@ -70,7 +71,7 @@ function View({ b }: { b: Booking }) {
         body={!b.confirmedAt ? 'You haven’t paid, so there is nothing to refund.' : preview.data ? <><b>You get {naira(preview.data.refundKobo)} back.</b> {preview.data.explanation}</> : preview.isError ? 'We couldn’t work out your refund. Close this and try again.' : 'Working out your refund…'}>
         {b.confirmedAt && preview.data?.refundKobo ? cardPaid ? <fieldset className="radios"><legend>Where should your refund go?</legend>
           <label><input type="radio" name="refund" checked={refundTo === 'original'} onChange={() => setRefundTo('original')} /><span>Back to how I paid, usually in a few working days</span></label>
-          <label><input type="radio" name="refund" checked={refundTo === 'wallet'} onChange={() => setRefundTo('wallet')} /><span>To my InterRide wallet within minutes, to spend on another ride</span></label></fieldset> : <p>It goes back to your InterRide wallet within minutes.</p> : null}
+          <label><input type="radio" name="refund" checked={refundTo === 'wallet'} onChange={() => setRefundTo('wallet')} /><span>To my Ride2Geda wallet within minutes, to spend on another ride</span></label></fieldset> : <p>It goes back to your Ride2Geda wallet within minutes.</p> : null}
       </ReasonDialog>
       <Dispute b={b} open={open === 'dispute'} onClose={close} />
       <SosDialog tripId={t.id} open={open === 'sos'} onClose={close} />
@@ -105,7 +106,7 @@ export function Messages({ b }: { b: Booking }) {
   return (
     <section className="card" id="messages"><h2>Messages with {other}</h2>
       <ol className="chat">{[...(all.data?.items ?? [])].reverse().map((m) => <li key={m.id} className={m.by === b.myRole ? 'me' : 'them'}><p>{m.body}</p><small>{agoLabel(m.createdAt)}</small></li>)}</ol>
-      {all.data && !all.data.items.length ? <p className="muted">Agree on the details here. Keep phone numbers and payments off the chat: pay only through InterRide.</p> : null}
+      {all.data && !all.data.items.length ? <p className="muted">Agree on the details here. Keep phone numbers and payments off the chat: pay only through Ride2Geda.</p> : null}
       <Problem of={send.error ?? all.error} />
       {b.can.message ? <form className="send" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(text.trim()); }}><input aria-label={`Message to ${other}`} placeholder="Write a message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /><Button type="submit" busy={send.isPending} disabled={!text.trim()}>Send</Button></form> : <p className="muted">Messages are closed for this booking.</p>}
     </section>
@@ -134,7 +135,7 @@ export function SosDialog({ tripId, open, onClose }: { tripId: string; open: boo
   const send = useAction(async () => api.sos(tripId, { message: message.trim() || undefined, ...(await position()) }));
   return (
     <Dialog open={open} onClose={onClose} title="Emergency"><p className="call">In danger now? <a href="tel:112">Call 112</a> first.</p>
-      {send.isSuccess ? <Notice title={`Alert sent, ${send.data.reference}`}>It is marked urgent for our team. This does not call the police or an ambulance.</Notice> : <><p>Then alert InterRide’s team. We’ll send your trip details, and your location if your browser allows it.</p><Area label="What is happening? (optional)" maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} /><Problem of={send.error} /><Button kind="danger" wide busy={send.isPending} onClick={() => send.mutate()}>Alert InterRide</Button></>}
+      {send.isSuccess ? <Notice title={`Alert sent, ${send.data.reference}`}>It is marked urgent for our team. This does not call the police or an ambulance.</Notice> : <><p>Then alert Ride2Geda’s team. We’ll send your trip details, and your location if your browser allows it.</p><Area label="What is happening? (optional)" maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} /><Problem of={send.error} /><Button kind="danger" wide busy={send.isPending} onClick={() => send.mutate()}>Alert Ride2Geda</Button></>}
     </Dialog>
   );
 }
@@ -169,20 +170,20 @@ function Pay({ b }: { b: Booking }) {
     else if (demo) setReference(payment.reference);
     else window.location.assign(checkoutUrl);
   });
-  const c = config.data?.cancellation;
+  const c = config.data && rulesFor(config.data, b.trip.scope).cancellation;
   if (!b.can.pay) return <Empty title={b.status === 'expired' ? 'The seat hold has ended' : 'Nothing to pay here'} body={b.status === 'expired' ? 'Payment was not completed in time. You can book the ride again if seats are left.' : 'This booking isn’t waiting for payment.'}><ButtonLink to={b.status === 'expired' ? `/trips/${b.trip.id}` : `/bookings/${b.id}`}>{b.status === 'expired' ? 'See the ride' : 'Open booking'}</ButtonLink></Empty>;
   return (
     <div className="split">
       <div className="stack"><h1>Pay for your {b.seats === 1 ? 'seat' : 'seats'}<small>{route(b.trip)}, {dateTimeLabel(b.trip.departureAt)}</small></h1>
         {b.payBefore ? <Notice tone="wait" title={`Held for you for ${countdown(left)}`}>Pay before then, or {b.seats === 1 ? 'the seat goes' : 'the seats go'} back on sale.</Notice> : null}
         <Card><Timeline trip={b.trip} /><DriverBlock driver={b.trip.driver} trip={b.trip} /></Card>
-        {c ? <Card><h2>If you cancel</h2><p>{c.fullRefundHoursBefore} hours or more before departure, the whole fare comes back. Later than that, {c.lateRefundPercent}% of it. The booking fee {c.feeRefundable ? 'comes back too' : 'is not refunded'}.</p></Card> : null}</div>
+        {c ? <Card><h2>If you cancel</h2><p>{refundRule(c)}</p></Card> : null}</div>
       <aside><Card className="deal"><h2>Your total</h2><PriceLines b={b} />
         {spendable && !reference ? <Tick checked={wanted} onChange={setWanted}>Use {naira(spendable)} from my wallet</Tick> : null}
         {fromWallet ? <div className="lines"><Line label="From your wallet" value={naira(fromWallet)} /><Line strong label="Left to pay" value={naira(b.totalKobo - fromWallet)} /></div> : null}
         <Problem of={pay.error} />
         {reference ? <DemoCheckout reference={reference} done={() => void go(`/payment?reference=${reference}`)} />
-          : <><Button wide icon="lock" busy={pay.isPending} disabled={!wallet && !walletFailed} onClick={() => pay.mutate()}>{fromWallet === b.totalKobo ? 'Pay from my wallet' : `Pay ${naira(b.totalKobo - fromWallet)}`}</Button>{fromWallet === b.totalKobo ? null : <p className="muted">You pay on Paystack’s secure page. InterRide never sees your card.</p>}</>}</Card></aside>
+          : <><Button wide icon="lock" busy={pay.isPending} disabled={!wallet && !walletFailed} onClick={() => pay.mutate()}>{fromWallet === b.totalKobo ? 'Pay from my wallet' : `Pay ${naira(b.totalKobo - fromWallet)}`}</Button>{fromWallet === b.totalKobo ? null : <p className="muted">You pay on Paystack’s secure page. Ride2Geda never sees your card.</p>}</>}</Card></aside>
     </div>
   );
 }

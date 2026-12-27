@@ -55,7 +55,7 @@ function View({ t, riders }: { t: Trip; riders: Booking[] }) {
       <div className="stack">
         <div className="headrow"><h1>{route(t)}<small>{dateTimeLabel(t.departureAt)} · {t.seatsAvailable} of {seatsLabel(t.seatsTotal)} left</small></h1><Chip {...tripLook[t.status]} /></div>
         {t.status === 'in_progress' ? <Notice title="Journey in progress">{blocked ? 'Your position isn’t shared, because this browser can’t get your location.' : 'Passengers on board can see your position while this page is open.'}</Notice> : null}
-        {waiting.length ? <Card><h2>Offers to answer</h2>{waiting.map((n) => <div key={n.id} className="carrow"><div><b>{n.passenger.displayName}</b><p className="muted">{seatsLabel(n.seats)} at {naira(n.currentAmountPerSeatKobo)} each</p></div><Chip {...negotiationLook(n)} /><ButtonLink kind="gold" to={`/offers/${n.id}`}>Open</ButtonLink></div>)}</Card> : null}
+        {waiting.length ? <Card><h2>Offers to answer</h2>{waiting.map((n) => <div key={n.id} className="carrow"><div><b>{n.passenger.displayName}</b><p className="muted">{seatsLabel(n.seats)} at {naira(n.currentAmountPerSeatKobo)} each</p></div><Chip {...negotiationLook(n)} /><ButtonLink kind="lime" to={`/offers/${n.id}`}>Open</ButtonLink></div>)}</Card> : null}
         <h2>Passengers</h2>
         {active.length ? active.map((b) => <Rider key={b.id} b={b} />) : <Empty title="No bookings yet" body="You’ll get a notification when someone books or sends an offer." />}
       </div>

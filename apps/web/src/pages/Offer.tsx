@@ -68,7 +68,7 @@ function Counter({ n, range }: { n: Negotiation; range: { minKobo: number; maxKo
     <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (!wrong) send.mutate(); }}>
       <div className="or"><span>or</span></div>
       <Field label="Your price per seat (₦)" inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} error={tried ? wrong : null} hint={`From ${naira(range.minKobo)} to ${naira(range.maxKobo)}. ${n.countersLeft} ${n.countersLeft === 1 ? 'counteroffer' : 'counteroffers'} left between you.`} />
-      <Problem of={send.error} /><Button type="submit" kind="gold" wide busy={send.isPending}>Send counteroffer</Button>
+      <Problem of={send.error} /><Button type="submit" kind="lime" wide busy={send.isPending}>Send counteroffer</Button>
     </form>
   );
 }

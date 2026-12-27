@@ -1,4 +1,5 @@
 import { addDays, watDate, watInstant } from '@/lib/format';
+import { covers, hoursLabel, rulesFor, scopeOf } from '@/lib/rules';
 import { normalisePhone } from '@/lib/validate';
 import { walletPart } from '@/lib/wallet';
 import { AppError, type InterRideApi } from './client';
@@ -15,7 +16,7 @@ const ME = 'me';
 const REPLY_AFTER_MS = 3000;
 const HOUR = 3600000;
 
-const city = (name: string, state: string, lat: number, lng: number): C.City => ({ id: name.toLowerCase().replace(/\s+/g, '-'), name, state, lat, lng });
+const city = (name: string, state: string, lat: number, lng: number, metro: string | null = null): C.City => ({ id: name.toLowerCase().replace(/\s+/g, '-'), name, state, metro, lat, lng });
 /** The one promotion code the demo knows. */
 export const DEMO_PROMO = 'WELCOME';
 const PROMO_KOBO = 200000;
@@ -32,13 +33,18 @@ export const DEMO_CONFIG: C.PublicConfig = {
   livenessRequired: false,
   walletTopUpsEnabled: true,
   cancellation: { fullRefundHoursBefore: 24, lateRefundPercent: 50, feeRefundable: false },
+  local: {
+    fee: { type: 'fixed', amountKobo: 10000 }, minOfferPercent: 50, offerExpiryMinutes: 30, paymentWindowMinutes: 10, noShowGraceMinutes: 10,
+    cancellation: { fullRefundHoursBefore: 1, lateRefundPercent: 50, feeRefundable: false },
+  },
   termsVersion: 'demo',
   cities: [
-    city('Abuja', 'FCT', 9.06, 7.49), city('Benin City', 'Edo', 6.34, 5.62), city('Enugu', 'Enugu', 6.45, 7.5), city('Ibadan', 'Oyo', 7.38, 3.93), city('Jos', 'Plateau', 9.92, 8.89), city('Kaduna', 'Kaduna', 10.52, 7.44),
-    city('Kano', 'Kano', 12.0, 8.52), city('Lagos', 'Lagos', 6.52, 3.38), city('Lokoja', 'Kogi', 7.8, 6.74), city('Makurdi', 'Benue', 7.73, 8.54), city('Owerri', 'Imo', 5.48, 7.03), city('Port Harcourt', 'Rivers', 4.82, 7.03),
+    city('Abuja', 'FCT', 9.06, 7.49), city('Wuse', 'FCT', 9.08, 7.47, 'abuja'), city('Kubwa', 'FCT', 9.15, 7.32, 'abuja'), city('Gwarinpa', 'FCT', 9.11, 7.4, 'abuja'), city('Nyanya', 'FCT', 9.02, 7.57, 'abuja'),
+    city('Karu', 'FCT', 9.0, 7.57, 'abuja'), city('Mararaba', 'Nasarawa', 9.03, 7.6, 'abuja'), city('Lugbe', 'FCT', 8.98, 7.37, 'abuja'), city('Gwagwalada', 'FCT', 8.94, 7.08, 'abuja'), city('Suleja', 'Niger', 9.18, 7.18, 'abuja'),
+    city('Makurdi', 'Benue', 7.73, 8.54), city('Gboko', 'Benue', 7.32, 9.0), city('Otukpo', 'Benue', 7.19, 8.13),
   ],
 };
-const cityById = (id: string) => DEMO_CONFIG.cities.find((c) => c.id === id) ?? fail('VALIDATION_FAILED', 'Choose a city from the list.');
+const cityById = (id: string) => DEMO_CONFIG.cities.find((c) => c.id === id) ?? fail('VALIDATION_FAILED', 'Choose a place from the list.');
 
 type StoredTrip = C.Trip & { plateNumber: string };
 type StoredNegotiation = Pick<C.Negotiation, 'id' | 'status' | 'passenger' | 'seats' | 'turn' | 'offers' | 'bookingId' | 'createdAt'> & { tripId: string; expiresAt: string };
@@ -89,19 +95,27 @@ const DRIVERS: [string, number, number, C.PublicVehicle, string][] = [
   ['Chioma N.', 4.9, 61, { make: 'Lexus', model: 'RX 330', year: 2010, colour: 'White', verified: true }, 'ENU 338 AA'],
   ['Yusuf B.', 4.6, 38, { make: 'Hyundai', model: 'Elantra', year: 2016, colour: 'Red', verified: true }, 'GWA 260 TR'],
 ];
-const ROUTES: [string, string, string, string, number][] = [
-  ['abuja', 'makurdi', 'Jabi Motor Park', 'Wurukum Roundabout', 12000],
-  ['makurdi', 'abuja', 'Wurukum Roundabout', 'Jabi Motor Park', 12000],
-  ['lagos', 'ibadan', 'Berger Bus Stop', 'Challenge Junction', 8000],
-  ['abuja', 'kaduna', 'Kubwa NNPC Junction', 'Kawo Bridge', 9000],
-  ['lagos', 'benin-city', 'Jibowu', 'Ring Road', 18000],
-  ['enugu', 'port-harcourt', 'Holy Ghost', 'Waterlines', 14000],
-  ['ibadan', 'lagos', 'Challenge Junction', 'Berger Bus Stop', 8000],
-  ['kaduna', 'abuja', 'Kawo Bridge', 'Kubwa NNPC Junction', 9000],
-  ['abuja', 'jos', 'Nyanya Bridge', 'Terminus', 13000],
-  ['kaduna', 'kano', 'Kawo Bridge', 'Naibawa', 9500],
+/** From, to, pickup, drop-off, fare in naira, hours. */
+const ROUTES: [string, string, string, string, number, number][] = [
+  ['abuja', 'makurdi', 'Jabi Motor Park', 'Wurukum Roundabout', 12000, 5],
+  ['makurdi', 'abuja', 'Wurukum Roundabout', 'Jabi Motor Park', 12000, 5],
+  ['abuja', 'gboko', 'Nyanya Bridge', 'Gboko Main Market', 14000, 6.5],
+  ['gboko', 'abuja', 'Gboko Main Market', 'Nyanya Bridge', 14000, 6.5],
+  ['abuja', 'otukpo', 'Jabi Motor Park', 'Otukpo Main Market', 14000, 6.5],
+  ['otukpo', 'abuja', 'Otukpo Main Market', 'Jabi Motor Park', 14000, 6.5],
+  ['kubwa', 'wuse', 'NNPC Junction', 'Berger Roundabout', 1500, .75],
+  ['wuse', 'kubwa', 'Berger Roundabout', 'NNPC Junction', 1500, .75],
+  ['nyanya', 'wuse', 'Nyanya Bridge', 'Wuse Market', 1500, .75],
+  ['wuse', 'nyanya', 'Wuse Market', 'Nyanya Bridge', 1500, .75],
+  ['mararaba', 'wuse', 'Mararaba Junction', 'Wuse Market', 1800, 1],
+  ['lugbe', 'wuse', 'Lugbe Junction', 'Berger Roundabout', 1300, .75],
+  ['gwarinpa', 'wuse', 'First Gate', 'Berger Roundabout', 1000, .5],
+  ['suleja', 'wuse', 'Suleja Motor Park', 'Berger Roundabout', 2500, 1],
+  ['gwagwalada', 'wuse', 'Gwagwalada Motor Park', 'Berger Roundabout', 2500, 1],
+  ['karu', 'wuse', 'Karu Market', 'Wuse Market', 1200, .5],
 ];
-const SLOTS: [string, number, number][] = [['07:00', 3, 0], ['09:30', 2, 1000], ['14:00', 5, -1500], ['06:15', 3, 500], ['17:30', 4, -1000]];
+/** Departure, seats, and how this driver's fare compares with the route's. */
+const SLOTS: [string, number, number][] = [['07:00', 3, 1], ['09:30', 2, 1.1], ['14:00', 5, .9], ['06:15', 3, 1], ['17:30', 4, .9]];
 
 const AMAKA: C.PublicUser = { id: 'demo_amaka', displayName: 'Amaka O.', photoFileId: null, rating: 4.9, reviewCount: 11 };
 
@@ -152,23 +166,23 @@ export class DemoBackend implements InterRideApi {
     for (let day = 0; day < 14; day++) {
       const date = addDays(today, day);
       if (this.st.trips.some((t) => t.id.startsWith(`demo_${date}`) && !used.has(t.id))) continue;
-      ROUTES.forEach(([from, to, pickup, dropoff, fare], r) => SLOTS.forEach(([time, seats, extra], i) => {
+      ROUTES.forEach(([from, to, pickup, dropoff, fare, hours], r) => SLOTS.forEach(([time, seats, share], i) => {
         const id = `demo_${date}_${r}_${i}`;
         if (used.has(id)) return;
         const [displayName, rating, completedTrips, vehicle, plateNumber] = DRIVERS[i];
         const departureAt = watInstant(date, time);
-        const farePerSeatKobo = (fare + extra) * 100;
+        const farePerSeatKobo = wholeNaira(fare * share * 100);
         this.st.trips.push({
-          id, status: 'published', origin: cityById(from), destination: cityById(to), pickup: { name: pickup }, dropoff: { name: dropoff }, stops: [],
-          departureAt, estimatedArrivalAt: new Date(Date.parse(departureAt) + 4.5 * HOUR).toISOString(), seatsTotal: seats, seatsAvailable: seats,
-          farePerSeatKobo, minOfferKobo: this.minOffer(farePerSeatKobo), luggageAllowance: 'One bag per person', notes: null,
+          id, status: 'published', scope: scopeOf(cityById(from), cityById(to)), origin: cityById(from), destination: cityById(to), pickup: { name: pickup }, dropoff: { name: dropoff }, stops: [],
+          departureAt, estimatedArrivalAt: new Date(Date.parse(departureAt) + hours * HOUR).toISOString(), seatsTotal: seats, seatsAvailable: seats,
+          farePerSeatKobo, minOfferKobo: this.minOffer(farePerSeatKobo, scopeOf(cityById(from), cityById(to))), luggageAllowance: 'One bag per person', notes: null,
           driver: { id: `demo_driver_${i}`, displayName, photoFileId: null, rating, reviewCount: Math.round(completedTrips / 2), completedTrips, idVerified: true, licenceVerified: true },
           vehicle, plateNumber, startedAt: null, completedAt: null, cancelledAt: null, cancelReason: null, createdAt: this.iso(),
         });
       }));
     }
   }
-  private minOffer = (fare: number) => Math.ceil((fare * DEMO_CONFIG.minOfferPercent) / 10000) * 100;
+  private minOffer = (fare: number, scope: C.TripScope) => Math.ceil((fare * rulesFor(DEMO_CONFIG, scope).minOfferPercent) / 10000) * 100;
 
   /** Time-based changes: expiries and the made-up people's replies. */
   private tick() {
@@ -257,7 +271,7 @@ export class DemoBackend implements InterRideApi {
         pay: mine && ['awaiting_payment', 'payment_processing'].includes(b.status),
         cancel: mine && ['awaiting_payment', 'confirmed'].includes(b.status),
         checkIn: driving && b.status === 'confirmed',
-        markNoShow: driving && b.status === 'confirmed' && this.now() >= Date.parse(trip.departureAt) + DEMO_CONFIG.noShowGraceMinutes * 60000,
+        markNoShow: driving && b.status === 'confirmed' && this.now() >= Date.parse(trip.departureAt) + rulesFor(DEMO_CONFIG, trip.scope).noShowGraceMinutes * 60000,
         confirmArrival: mine && b.status === 'in_progress' && b.driverCompletedAt !== null,
         dispute: ['in_progress', 'no_show'].includes(b.status),
         review: b.status === 'completed' && !reviewed,
@@ -276,12 +290,13 @@ export class DemoBackend implements InterRideApi {
     if (t.seatsAvailable < seats) fail('SEATS_UNAVAILABLE', 'Those seats have just been taken.');
     t.seatsAvailable -= seats;
     if (t.seatsAvailable === 0) t.status = 'full';
-    const feeKobo = DEMO_CONFIG.fee.type === 'fixed' ? DEMO_CONFIG.fee.amountKobo : Math.round((fare * seats * DEMO_CONFIG.fee.percent) / 100);
+    const { fee, paymentWindowMinutes } = rulesFor(DEMO_CONFIG, t.scope);
+    const feeKobo = fee.type === 'fixed' ? fee.amountKobo : Math.round((fare * seats * fee.percent) / 100);
     const id = this.id('bk');
     const b: StoredBooking = {
-      id, reference: `IR-DEMO${String(this.st.seq).padStart(4, '0')}`, status: 'awaiting_payment', tripId: t.id, passenger, negotiationId, seats,
+      id, reference: `R2G-DEMO${String(this.st.seq).padStart(4, '0')}`, status: 'awaiting_payment', tripId: t.id, passenger, negotiationId, seats,
       farePerSeatKobo: fare, fareTotalKobo: fare * seats, feeKobo, totalKobo: fare * seats + feeKobo, refundedKobo: 0, fromWalletKobo: 0, fromCreditKobo: 0,
-      payBefore: this.iso(DEMO_CONFIG.paymentWindowMinutes * 60000), code: String(1000 + ((this.st.seq * 2741) % 9000)), confirmedAt: null, checkedInAt: null,
+      payBefore: this.iso(paymentWindowMinutes * 60000), code: String(1000 + ((this.st.seq * 2741) % 9000)), confirmedAt: null, checkedInAt: null,
       driverCompletedAt: null, passengerConfirmedAt: null, completedAt: null, cancelledAt: null, cancelReason: null, reviewed: false, createdAt: this.iso(),
     };
     this.st.bookings.push(b);
@@ -309,7 +324,7 @@ export class DemoBackend implements InterRideApi {
     if (passenger.id !== ME) this.notify('offer_received', 'New offer', `${passenger.displayName} made an offer on your trip.`, { negotiationId: n.id });
     return n;
   }
-  private offerExpiry = (t: C.Trip) => new Date(Math.min(this.now() + DEMO_CONFIG.offerExpiryMinutes * 60000, Date.parse(t.departureAt))).toISOString();
+  private offerExpiry = (t: C.Trip) => new Date(Math.min(this.now() + rulesFor(DEMO_CONFIG, t.scope).offerExpiryMinutes * 60000, Date.parse(t.departureAt))).toISOString();
   private addCounter(n: StoredNegotiation, by: C.Party, fare: number) {
     n.offers[n.offers.length - 1].status = 'countered';
     this.newOffer(n, by, fare);
@@ -454,7 +469,7 @@ export class DemoBackend implements InterRideApi {
     if (code.trim().toUpperCase() !== DEMO_PROMO) fail('PROMO_INVALID', 'That code is not valid.');
     if (this.st.wallet.codes.includes(DEMO_PROMO)) fail('PROMO_INVALID', 'You have already used this code.');
     this.st.wallet.codes.push(DEMO_PROMO);
-    this.walletEntry('promo_credit', 'credit', PROMO_KOBO, { note: 'Welcome to InterRide', expiresOn: addDays(watDate(new Date(this.now())), 90) });
+    this.walletEntry('promo_credit', 'credit', PROMO_KOBO, { note: 'Welcome to Ride2Geda', expiresOn: addDays(watDate(new Date(this.now())), 90) });
     return this.walletView();
   });
   startTopUp: InterRideApi['startTopUp'] = (amountKobo) => this.authed(() => {
@@ -512,8 +527,13 @@ export class DemoBackend implements InterRideApi {
 
   // ---- trips ----
 
+  private onRoute(t: C.Trip, from: C.City, to: C.City) {
+    const scope = scopeOf(from, to);
+    return t.scope === scope && covers(from, t.origin, scope) && covers(to, t.destination, scope);
+  }
+
   searchTrips: InterRideApi['searchTrips'] = (q) => this.run(() => page(this.st.trips
-    .filter((t) => t.status === 'published' && t.origin.id === q.from && t.destination.id === q.to && watDate(t.departureAt) === q.date
+    .filter((t) => t.status === 'published' && this.onRoute(t, cityById(q.from), cityById(q.to)) && watDate(t.departureAt) === q.date
       && t.seatsAvailable >= (q.seats ?? 1) && Date.parse(t.departureAt) > this.now() && t.farePerSeatKobo <= (q.maxFareKobo ?? Infinity)
       && (!q.departAfter || t.departureAt >= watInstant(q.date, q.departAfter)) && (!q.departBefore || t.departureAt <= watInstant(q.date, q.departBefore))
       && (!q.minRating || (t.driver.rating ?? 0) >= q.minRating))
@@ -531,15 +551,17 @@ export class DemoBackend implements InterRideApi {
     const v = this.st.vehicles.find((x) => x.id === i.vehicleId && x.status === 'approved') ?? fail('VEHICLE_NOT_APPROVED', 'Choose an approved vehicle.');
     const origin = cityById(i.originCityId);
     const destination = cityById(i.destinationCityId);
-    if (origin.state === destination.state) fail('VALIDATION_FAILED', 'Choose cities in two different states.');
+    if (origin.id === destination.id) fail('VALIDATION_FAILED', 'Choose two different places.');
+    const scope = scopeOf(origin, destination);
+    if (scope === 'intercity' && origin.state === destination.state) fail('VALIDATION_FAILED', 'Choose places in two different states, or around the same city.');
     if (Date.parse(i.departureAt) <= this.now()) fail('VALIDATION_FAILED', 'Departure must be in the future.');
     if (i.seats < 1 || i.seats > v.capacity) fail('VALIDATION_FAILED', `This vehicle can take up to ${v.capacity} passengers.`);
     if (this.st.trips.some((t) => t.driver.id === ME && ['published', 'full', 'in_progress'].includes(t.status)
       && t.departureAt < i.estimatedArrivalAt && i.departureAt < t.estimatedArrivalAt)) fail('TRIP_CONFLICT', 'You already have a trip at that time.');
     const t: StoredTrip = {
-      id: this.id('trip'), status: 'published', origin, destination, pickup: i.pickup, dropoff: i.dropoff, stops: [], departureAt: i.departureAt,
+      id: this.id('trip'), status: 'published', scope, origin, destination, pickup: i.pickup, dropoff: i.dropoff, stops: [], departureAt: i.departureAt,
       estimatedArrivalAt: i.estimatedArrivalAt, seatsTotal: i.seats, seatsAvailable: i.seats, farePerSeatKobo: i.farePerSeatKobo,
-      minOfferKobo: this.minOffer(i.farePerSeatKobo), luggageAllowance: i.luggageAllowance ?? null, notes: i.notes ?? null,
+      minOfferKobo: this.minOffer(i.farePerSeatKobo, scope), luggageAllowance: i.luggageAllowance ?? null, notes: i.notes ?? null,
       driver: { ...this.publicMe(), completedTrips: 0, idVerified: true, licenceVerified: true },
       vehicle: { make: v.make, model: v.model, year: v.year, colour: v.colour, verified: true }, plateNumber: v.plateNumber,
       startedAt: null, completedAt: null, cancelledAt: null, cancelReason: null, createdAt: this.iso(),
@@ -562,7 +584,7 @@ export class DemoBackend implements InterRideApi {
     if (patch.notes !== undefined) t.notes = patch.notes;
     if (patch.pickup) t.pickup = patch.pickup;
     if (patch.dropoff) t.dropoff = patch.dropoff;
-    if (patch.farePerSeatKobo) { t.farePerSeatKobo = patch.farePerSeatKobo; t.minOfferKobo = this.minOffer(patch.farePerSeatKobo); }
+    if (patch.farePerSeatKobo) { t.farePerSeatKobo = patch.farePerSeatKobo; t.minOfferKobo = this.minOffer(patch.farePerSeatKobo, t.scope); }
     return this.tripView(t);
   });
   cancelTrip: InterRideApi['cancelTrip'] = (id, reason) => this.authed(() => {
@@ -656,13 +678,13 @@ export class DemoBackend implements InterRideApi {
   cancellation: InterRideApi['cancellation'] = (id) => this.authed(() => this.refundFor(this.findBooking(id)));
   private refundFor(b: StoredBooking): C.CancellationPreview {
     if (!b.confirmedAt) return { refundKobo: 0, keptKobo: 0, explanation: 'You have not paid, so there is nothing to refund.' };
-    const { fullRefundHoursBefore: hours, lateRefundPercent } = DEMO_CONFIG.cancellation;
+    const { fullRefundHoursBefore: hours, lateRefundPercent } = rulesFor(DEMO_CONFIG, this.findTrip(b.tripId).scope).cancellation;
     const early = Date.parse(this.findTrip(b.tripId).departureAt) - this.now() >= hours * HOUR;
     const refundKobo = early ? b.fareTotalKobo : Math.round((b.fareTotalKobo * lateRefundPercent) / 100);
     return {
       refundKobo, keptKobo: b.totalKobo - refundKobo,
-      explanation: early ? `More than ${hours} hours before departure: the whole fare is refunded, without the booking fee.`
-        : `Less than ${hours} hours before departure: ${lateRefundPercent}% of the fare is refunded, without the booking fee.`,
+      explanation: early ? `More than ${hoursLabel(hours)} before departure: the whole fare is refunded, without the booking fee.`
+        : `Less than ${hoursLabel(hours)} before departure: ${lateRefundPercent}% of the fare is refunded, without the booking fee.`,
     };
   }
   cancelBooking: InterRideApi['cancelBooking'] = (id, { reason, refundTo }) => this.authed(() => {
@@ -755,7 +777,7 @@ export class DemoBackend implements InterRideApi {
 
   /** A ready-made account that can ride and drive, so nobody has to fill in forms to look around. */
   demoSignIn = async () => {
-    await this.register({ legalName: 'Adaeze Nwosu', phone: '08030000000', email: 'adaeze@example.com', password: 'interride-demo', acceptedTermsVersion: 'demo' });
+    await this.register({ legalName: 'Adaeze Nwosu', phone: '08030000000', email: 'adaeze@example.com', password: 'ride2geda-demo', acceptedTermsVersion: 'demo' });
     const session = await this.verifyOtp({ phone: '+2348030000000', code: DEMO_OTP });
     await this.submitDriverVerification({
       dateOfBirth: '1990-04-12', identityType: 'nin', identityNumber: '00000004821', identityFileId: 'demo', licenceNumber: 'DEMO00012', licenceExpiresOn: '2030-01-01',

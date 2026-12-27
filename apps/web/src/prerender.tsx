@@ -8,15 +8,15 @@ export { STATIC_PATHS } from './lib/routes';
 export const render = (path: string) => renderToString(<StaticRouter location={path}><App client={makeClient()} /></StaticRouter>);
 
 const PAGES: Record<string, [string, string]> = {
-  '/': ['InterRide: share a ride between Nigerian cities', 'Book a seat in a verified driver’s private car between Nigerian cities, and agree the fare between you.'],
-  '/how-it-works': ['How InterRide works', 'How to book a seat, agree a fare with the driver, pay online, and offer your own empty seats.'],
-  '/safety': ['Trust and safety on InterRide', 'What InterRide checks about drivers and cars, and what to do before you travel.'],
-  '/help': ['InterRide help', 'Answers about booking, offers, payment, cancelling and driving with InterRide.'],
-  '/routes': ['Popular rides on InterRide', 'Shared rides between Abuja, Lagos, Kaduna, Jos, Enugu, Port Harcourt and more.'],
-  '/publish': ['Offer a ride on InterRide', 'Driving to another city? Offer your empty seats and share the cost of fuel.'],
-  '/legal': ['InterRide terms and privacy', 'InterRide’s terms of service and privacy policy.'],
+  '/': ['Ride2Geda: ride together, split the cost', 'Shared rides within Abuja, and between Abuja and Makurdi, Gboko and Otukpo. Book a seat with a verified driver, or offer your own fare.'],
+  '/how-it-works': ['How Ride2Geda works', 'How to book a seat, agree a fare with the driver, pay online, and offer your own empty seats.'],
+  '/safety': ['Trust and safety on Ride2Geda', 'What Ride2Geda checks about drivers and cars, and what to do before you travel.'],
+  '/help': ['Ride2Geda help', 'Answers about booking, offers, payment, cancelling and driving with Ride2Geda.'],
+  '/routes': ['Popular rides on Ride2Geda', 'Shared rides around Kubwa, Nyanya, Lugbe, Wuse and more, and between Abuja and Benue.'],
+  '/publish': ['Offer a ride on Ride2Geda', 'Driving to work or going home to Benue? Offer your empty seats and share the cost of fuel.'],
+  '/legal': ['Ride2Geda terms and privacy', 'Ride2Geda’s terms of service and privacy policy.'],
 };
 export function describe(path: string): [title: string, description: string] {
   const r = findRoute(path.split('/')[2]);
-  return r ? [`${r.fromName} to ${r.toName} rides | InterRide`, `Share a ride from ${r.fromName} to ${r.toName}, ${r.hours} by road. Book a seat with a verified driver, or offer your own price.`] : PAGES[path];
+  return r ? [`${r.fromName} to ${r.toName} rides | Ride2Geda`, `Share a ride from ${r.fromName} to ${r.toName}, ${r.hours} by road. Book a seat with a verified driver, or offer your own price.`] : PAGES[path];
 }
