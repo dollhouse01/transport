@@ -1,0 +1,137 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import type { PublicConfig } from '../contract/interride-api.js';
+import { AuthController } from './accounts/auth.controller.js';
+import { AuthService } from './accounts/auth.service.js';
+import { DriversController } from './accounts/drivers.controller.js';
+import { DriversService } from './accounts/drivers.service.js';
+import { FilesService } from './accounts/files.service.js';
+import { ProfileController } from './accounts/profile.controller.js';
+import { ProfileService } from './accounts/profile.service.js';
+import { AccessController, AccessService } from './admin/access.js';
+import { MoneyController, MoneyService } from './admin/money.js';
+import { OperationsController, OperationsService } from './admin/operations.js';
+import { PeopleController, PeopleService } from './admin/people.js';
+import { ReportsController, ReportsService } from './admin/reports.js';
+import { BookingsController, NegotiationsController } from './bookings/bookings.controller.js';
+import { BookingsService } from './bookings/bookings.service.js';
+import { Lifecycle } from './bookings/lifecycle.js';
+import { NegotiationsService } from './bookings/negotiations.service.js';
+import { AuthGuard, Public } from './common/auth.js';
+import { CITIES } from './common/cities.js';
+import { ErrorFilter } from './common/errors.js';
+import { Notifier, Sms } from './common/notify.js';
+import { RateLimitGuard } from './common/rate-limit.js';
+import { feeRule, SettingsService } from './common/settings.js';
+import { config } from './config.js';
+import { Db } from './db/db.js';
+import { Jobs } from './jobs.js';
+import { Gateway } from './payments/gateway.js';
+import { PaymentsController, SandboxController } from './payments/payments.controller.js';
+import { PaymentsService } from './payments/payments.service.js';
+import { PaystackGateway } from './payments/paystack.gateway.js';
+import { PayoutsService } from './payments/payouts.service.js';
+import { SandboxGateway } from './payments/sandbox.gateway.js';
+import { Realtime } from './realtime/realtime.js';
+import { SupportController, SupportService } from './support/support.js';
+import { TripsController } from './trips/trips.controller.js';
+import { TripsService } from './trips/trips.service.js';
+
+@Public()
+@Controller()
+class PublicController {
+  constructor(
+    private readonly db: Db,
+    private readonly settings: SettingsService,
+  ) {}
+
+  @Get('health')
+  async health() {
+    await this.db.ping();
+    return { status: 'ok' };
+  }
+
+  @Get('config')
+  async config(): Promise<PublicConfig> {
+    const s = await this.settings.get();
+    return {
+      currency: 'NGN',
+      fee: feeRule(s),
+      maxCounterOffers: s.maxCounterOffers,
+      minOfferPercent: s.minOfferPercent,
+      offerExpiryMinutes: s.offerExpiryMinutes,
+      paymentWindowMinutes: s.paymentWindowMinutes,
+      noShowGraceMinutes: s.noShowGraceMinutes,
+      cancellation: {
+        fullRefundHoursBefore: s.cancelFullRefundHoursBefore,
+        lateRefundPercent: s.cancelLateRefundPercent,
+        feeRefundable: s.cancelFeeRefundable,
+      },
+      termsVersion: config.TERMS_VERSION,
+      cities: CITIES,
+    };
+  }
+}
+
+const gateway = {
+  provide: Gateway,
+  inject: [Db],
+  useFactory: (db: Db) =>
+    config.PAYMENT_GATEWAY === 'paystack'
+      ? new PaystackGateway({
+          secretKey: config.PAYSTACK_SECRET_KEY!,
+          webhookSecrets: config.PAYSTACK_WEBHOOK_SECRETS?.split(',').map((s) => s.trim()).filter(Boolean) ?? [],
+          baseUrl: config.PAYSTACK_BASE_URL,
+        })
+      : new SandboxGateway(db),
+};
+
+@Module({
+  controllers: [
+    PublicController,
+    AuthController,
+    ProfileController,
+    DriversController,
+    TripsController,
+    NegotiationsController,
+    BookingsController,
+    PaymentsController,
+    SandboxController,
+    SupportController,
+    AccessController,
+    ReportsController,
+    PeopleController,
+    OperationsController,
+    MoneyController,
+  ],
+  providers: [
+    Db,
+    SettingsService,
+    Notifier,
+    Sms,
+    Realtime,
+    AuthGuard,
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_FILTER, useClass: ErrorFilter },
+    gateway,
+    AuthService,
+    ProfileService,
+    FilesService,
+    DriversService,
+    Lifecycle,
+    NegotiationsService,
+    BookingsService,
+    TripsService,
+    PaymentsService,
+    PayoutsService,
+    SupportService,
+    AccessService,
+    ReportsService,
+    PeopleService,
+    OperationsService,
+    MoneyService,
+    Jobs,
+  ],
+})
+export class AppModule {}
