@@ -1,0 +1,46 @@
+{
+  "name": "@interride/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && concurrently -k \"tsc -p tsconfig.json --watch --preserveWatchOutput\" \"node --watch dist/src/main.js\"",
+    "start": "node dist/src/main.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/src/db/migrate.js",
+    "db:seed": "node dist/src/db/seed.js",
+    "admin:create": "node dist/src/db/create-admin.js",
+    "test": "npm run build && node --test \"dist/test/*.test.js\""
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@nestjs/platform-socket.io": "^12.7.6",
+    "@nestjs/websockets": "^12.7.6",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "concurrently": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "socket.io-client": "^4.8.4",
+    "typescript": "~6.0.2"
+  }
+}

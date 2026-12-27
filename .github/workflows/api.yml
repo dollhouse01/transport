@@ -1,0 +1,25 @@
+name: API
+on:
+  push:
+    branches: [main]
+    paths: ["apps/api/**", ".github/workflows/api.yml"]
+  pull_request:
+    paths: ["apps/api/**", ".github/workflows/api.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/api } }
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: interride, POSTGRES_PASSWORD: interride, POSTGRES_DB: interride_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U interride" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/api/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - name: Migrations match the schema
+        run: npx drizzle-kit generate && git diff --exit-code && test -z "$(git status --porcelain migrations)"
