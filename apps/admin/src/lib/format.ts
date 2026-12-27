@@ -33,7 +33,9 @@ export const count = (n: number, one: string, many = `${one}s`) => `${formatNumb
 
 export const formatPercent = (value: number | null) => (value === null ? "–" : `${formatNumber(value)}%`);
 
-const SPECIAL: Record<string, string> = { sos: "SOS", nin: "NIN", cac: "CAC registration", cac_certificate: "CAC certificate", customer_kyc: "Customer KYC", face_match: "Face match", failed_liveness: "Failed liveness checks" };
+const SPECIAL: Record<string, string> = { sos: "SOS", nin: "NIN", cac: "CAC registration", cac_certificate: "CAC certificate", customer_kyc: "Customer KYC", face_match: "Face match with the NIN", id_photo: "Selfie and ID photo", failed_liveness: "Failed liveness checks" };
+
+export const providerName = (provider: string) => ({ test: "Test, not real", ride2geda: "Our own check" })[provider] ?? provider;
 
 /** Turns a status such as "under_review" into "Under review". */
 export function label(status: string) {

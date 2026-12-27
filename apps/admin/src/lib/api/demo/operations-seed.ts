@@ -30,7 +30,7 @@ export interface OperationsData {
 
 /** Credit that Ride2Geda gives out; the rest of a wallet is the owner's own money. */
 const CREDIT_TYPES = new Set(["goodwill_credit", "promo_credit", "credit_expired", "booking_payment"]);
-export const CHECKS_FOR: Record<KycCaseDetail["subjectType"], RunnableCheckType[]> = { customer: ["nin", "face_match"], driver: ["nin", "driving_licence", "face_match", "bank_account"], company: ["cac"] };
+export const CHECKS_FOR: Record<KycCaseDetail["subjectType"], RunnableCheckType[]> = { customer: ["nin", "face_match", "id_photo"], driver: ["nin", "driving_licence", "face_match", "id_photo", "bank_account"], company: ["cac"] };
 
 export function buildOperations(base: DemoData, now = Date.now()): OperationsData {
   let seed = 7;
@@ -48,12 +48,13 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
       { field: "Name", result: status === "mismatch" ? "mismatch" : "match" }, { field: "Date of birth", result: "match" }, { field: "Phone", result: status === "mismatch" ? "partial" : "match" },
     ],
   });
-  /** Of every four selfies, one was uploaded without a liveness check, and one got no answer from the provider. */
+  /** Of every four selfies, one was uploaded without a liveness check, one was checked on the website, and one left our check in doubt. */
   const livenessOf = (id: string, n: number, taken: number): LivenessReview | null => n % 4 === 0 ? null : {
-    id: `live-${id}`, status: n % 4 === 3 ? "unavailable" : "passed", provider: "test", providerReference: n % 4 === 3 ? null : `TEST-${int(100000, 999999)}`, takenAt: iso(taken - 5 * 60_000), consentAt: iso(taken - 7 * 60_000),
+    id: `live-${id}`, status: n % 4 === 3 ? "unavailable" : "passed", provider: "ride2geda", providerReference: null, source: n % 4 === 2 ? "web" : "app", doubts: n % 4 === 3 ? [(["movement_unclear", "maybe_different_people", "maybe_print_or_screen"] as const)[(n >> 2) % 3]!] : [], takenAt: iso(taken - 5 * 60_000), consentAt: iso(taken - 7 * 60_000),
     photos: (["look_straight", "turn_left", "blink"] as const).map((step) => ({ step, fileId: taken < now - 30 * DAY ? null : `live-${id}-${step.replace("_", "-")}` })), photosDeletedOn: day(taken + 30 * DAY), failedTries: n % 3,
   };
-  const withLiveness = (live: LivenessReview | null, history: IdentityCheck[]) => live ? [...history, { ...check(`chk-${live.id}`, "liveness", Date.parse(live.takenAt), live.status), runBy: "Automatic", comparisons: [] }] : history;
+  const withLiveness = (live: LivenessReview | null, history: IdentityCheck[]) => live ? [...history, ...([["id_photo", live.status], ["liveness", live.status]] as const)
+    .map(([type, status]) => ({ ...check(`chk-${type}-${live.id}`, type, Date.parse(live.takenAt), status), provider: "ride2geda", providerReference: null, runBy: "Automatic", comparisons: [] }))] : history;
   const kyc: KycCaseDetail[] = [];
   const addCase = (c: Pick<KycCaseDetail, "subjectType" | "subjectId" | "name" | "phone" | "status" | "reason" | "submittedAt" | "documents" | "checkHistory"> & Partial<KycCaseDetail>) =>
     kyc.push({

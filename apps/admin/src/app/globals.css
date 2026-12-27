@@ -280,3 +280,4 @@ fieldset legend { padding: 0; font-weight: 600; }
 code { font: 13px ui-monospace, monospace; }
 .tracker { margin-bottom: 16px; }
 @media (max-width: 900px) { .halves, .two-step { grid-template-columns: minmax(0, 1fr); } .two-step svg { max-width: 220px; } }
+.notice ul { margin: 6px 0 0; padding-left: 20px; }
