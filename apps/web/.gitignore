@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-preview/
+.prerender/
+.env
+.env.local
+!.env.preview
