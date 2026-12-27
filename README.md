@@ -2,10 +2,13 @@
 
 Interstate private-car seat sharing in Nigeria, with negotiated fares.
 
-This repository holds the backend, in `apps/api` (NestJS and PostgreSQL). The admin web console and the
-mobile app live in their own repositories and build against the [API contract](apps/api/contract/API.md).
+- `apps/api`: the backend (NestJS and PostgreSQL), described below.
+- `apps/admin`: the admin web console.
+- The mobile app is in [transport_app](https://github.com/dollhouse01/transport_app).
 
-## Run it
+The console and the mobile app build against the [API contract](apps/api/contract/API.md).
+
+## Run the backend
 
 With Docker:
 
