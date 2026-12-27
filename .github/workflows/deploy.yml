@@ -1,0 +1,30 @@
+name: Deployment files
+on:
+  pull_request:
+    paths: ["deploy/**", "apps/*/Dockerfile", ".github/workflows/deploy.yml"]
+  push:
+    branches: [main]
+    paths: ["deploy/**", "apps/*/Dockerfile", ".github/workflows/deploy.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE_HOST: ride2geda.localhost
+      ACME_EMAIL: test@example.com
+      TEST_SIGN_IN_CODE: "482913"
+      POSTGRES_PASSWORD: test
+      JWT_SECRET: test-test-test-test-test-test-test
+      WEB_SERVER_KEY: test-test-test-test-test-test-test
+      DATA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck deploy/azure/*.sh
+      - name: azuredeploy.json is made from main.bicep
+        run: |
+          az bicep build --file deploy/azure/main.bicep --outfile /tmp/built.json
+          diff <(jq 'del(.metadata)' /tmp/built.json) <(jq 'del(.metadata)' deploy/azure/azuredeploy.json)
+      - run: docker compose -f deploy/compose.yml build
+      - run: docker compose -f deploy/compose.yml run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile
