@@ -61,7 +61,7 @@ export class KycService {
     if (input.dateOfBirth >= lagosDate()) throw invalid('dateOfBirth', 'Check this date');
     await this.files.requireOwn(user.id, { identityFileId: input.identityFileId }, ['identity']);
     await this.files.requireOwn(user.id, { selfieFileId: input.selfieFileId }, ['selfie']);
-    const liveness = await this.liveness.ofSelfie(user.id, input.selfieFileId);
+    const liveness = await this.liveness.ofSelfie(user.id, input.selfieFileId, 'customer');
     const values = {
       ...input,
       ...identityColumns(input.identityType, identityNumber),

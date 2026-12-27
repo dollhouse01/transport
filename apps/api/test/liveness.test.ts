@@ -55,7 +55,7 @@ test('a passenger passes, and the case shows the photos, the result and the face
   await settle();
 
   const found = await ok<KycCaseDetail>('GET', `/admin/kyc/customer_${who.id}`, verifier);
-  assert.deepEqual(found.checks.map((c) => `${c.type} ${c.status}`).sort(), ['face_match passed', 'liveness passed', 'nin passed']);
+  assert.deepEqual(found.checks.map((c) => `${c.type} ${c.status}`).sort(), ['face_match passed', 'id_photo passed', 'liveness passed', 'nin passed']);
   assert.deepEqual(found.liveness!.photos.map((p) => p.step), check.steps);
   await ok('GET', `/admin/files/${found.liveness!.photos[1]!.fileId}`, verifier);
   assert.ok(!found.availableChecks.includes('liveness' as never));

@@ -64,12 +64,25 @@ An access token lasts 15 minutes and a refresh token 30 days. A refresh token wo
 | `GET /liveness-checks/:id` | | `LivenessCheck`; for when the reply above was lost |
 
 1. Ask for consent on its own screen, before the camera opens, then start the check.
-2. Show each step, and take the photo when the phone sees the movement. Send all photos together within 5 minutes.
-3. On `passed` or `unavailable`, send `selfieFileId` with `POST /kyc` or `POST /drivers/verification`, within 7 days. On `failed`, show why and start a new check.
+2. Show each step, and take the photo while the movement is held. Send all photos together within 5 minutes. The answer usually takes about 5 seconds, and at most a minute or so when many people check at once.
+3. On `passed` or `unavailable`, send `selfieFileId` with `POST /kyc` or `POST /drivers/verification`, within 7 days. `unavailable` means an admin will look. On `failed`, show why and start a new check.
 
 Sending the photos again returns the first result. When `PublicConfig.livenessRequired` is on, any other selfie is refused with 409 `LIVENESS_REQUIRED`. The photos are encrypted and deleted after 30 days; the selfie stays with the verification.
 
-The photos must not be mirrored. While `LivenessCheck.test` is true, the test provider answers: a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
+What a photo needs: the shorter side at least 480 pixels (768 × 1024 is good), the face at least 100 pixels wide and sharp, nobody else close by, and not mirrored. Compared with the first photo, which looks straight ahead:
+
+| Step | Clear | Goes to an admin | Fails |
+|---|---|---|---|
+| `turn_left`, `turn_right` | 18° or more | 10° to 18° | less, or the other way |
+| `nod` | 11° lower or more | 6° to 11° | less |
+| `blink` | eyes shut | half shut | open |
+| `smile` | a plain smile, when the first photo has none | a slight smile, or smiling in both | none |
+
+Ask for a little more than "clear": a turn of about 25°, a nod of about 15°. Past 45° the face gets hard to compare. The first photo should have open eyes and no smile.
+
+A check started from a browser (its request has an `Origin` or `Sec-Fetch-Site` header) or passed on by a server that knows `WEB_SERVER_KEY` is marked as done on the website. The app must not send those headers. Somebody with a program of their own can leave them out, so `app` is a hint and no proof. `PublicConfig.webLiveness` says who may: `nobody` (starting one answers 409 `LIVENESS_REQUIRED`), `passengers` (the default; a driver's does not count when the check is required) or `everyone`.
+
+While `LivenessCheck.test` is true, the test provider answers: a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
 
 ## Identity check (KYC) for passengers
 
@@ -261,9 +274,9 @@ All under `/admin`, with an admin token. **R** reads and **W** changes; `super_a
 | `POST /admin/files` | multipart `file` | `FileRef`; for company papers |
 | `GET /admin/files/:id` | | the file; every view is written to the audit log |
 
-`KycCaseDetail.liveness` has the photos of the liveness check and what the provider said. It cannot be run from the console. A face match runs by itself after a NIN check that passed.
+`KycCaseDetail.liveness` has the photos of the liveness check, what our check doubted (`doubts`) and whether it was done in the app or on the website. It cannot be run from the console. After a submission `id_photo` runs by itself: it compares the selfie with the photo on the ID the person sent (`unavailable` when it finds no face there, as in a PDF). `face_match`, against the photo held for the NIN, runs after a NIN check that passed.
 
-A check never decides anything: an admin does. `unavailable` means the provider gave no answer, so try again later. The full NIN is never shown to anyone. Until a real provider is connected the `test` one answers by the last four digits of the number: 0000 not found, 1111 mismatch, 9999 unavailable, anything else passed.
+A check never decides anything: an admin does. `unavailable` means there is no clear answer. The full NIN is never shown to anyone. Until a real provider is connected the `test` one answers by the last four digits of the number: 0000 not found, 1111 mismatch, 9999 unavailable, anything else passed.
 
 ### Companies, buses and terminals
 

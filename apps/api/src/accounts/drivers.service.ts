@@ -91,7 +91,7 @@ export class DriversService {
     await this.files.requireOwn(userId, { identityFileId: input.identityFileId }, ['identity']);
     await this.files.requireOwn(userId, { licenceFileId: input.licenceFileId }, ['licence']);
     await this.files.requireOwn(userId, { selfieFileId: input.selfieFileId }, ['selfie']);
-    const liveness = await this.liveness.ofSelfie(userId, input.selfieFileId);
+    const liveness = await this.liveness.ofSelfie(userId, input.selfieFileId, 'driver');
 
     const { identityNumber, identityCheckConsent, ...rest } = input;
     const values = {

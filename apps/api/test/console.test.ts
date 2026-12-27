@@ -75,11 +75,11 @@ test('no check without consent, and a new submission needs a new check', async (
   await applyToDrive(who, 4, { identityCheckConsent: true });
   await settle();
   const checked = await ok<KycCaseDetail>('POST', `/admin/kyc/${id}/checks`, verifier, { type: 'driving_licence' });
-  assert.deepEqual(checked.checks.map((c) => c.type).sort(), ['driving_licence', 'face_match', 'nin']);
+  assert.deepEqual(checked.checks.map((c) => c.type).sort(), ['driving_licence', 'face_match', 'id_photo', 'nin']);
   await applyToDrive(who, 4, { identityCheckConsent: false });
   const again = await kycCase(id);
   assert.equal(again.checks.length, 0);
-  assert.equal(again.checkHistory.length, 3);
+  assert.equal(again.checkHistory.length, 4);
 });
 
 test('the desk assigns cases, and shows a NIN used on two accounts', async () => {

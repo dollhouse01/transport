@@ -34,6 +34,7 @@ import { config } from './config.js';
 import { LivenessController, LivenessService } from './identity/liveness.js';
 import { LivenessProvider, NoLivenessProvider, TestLivenessProvider } from './identity/liveness.provider.js';
 import { Db } from './db/db.js';
+import { OwnLivenessProvider } from './identity/own.provider.js';
 import { ChecksService } from './identity/checks.service.js';
 import { IdentityProvider, NoIdentityProvider, TestIdentityProvider } from './identity/provider.js';
 import { Jobs } from './jobs.js';
@@ -76,6 +77,7 @@ class PublicController {
       termsVersion: config.TERMS_VERSION,
       customerKycRequired: s.customerKycRequired,
       livenessRequired: s.livenessRequired,
+      webLiveness: s.webLiveness,
       walletTopUpsEnabled: s.walletTopUpsEnabled,
       cities: CITIES,
     };
@@ -106,7 +108,8 @@ const identityProvider = {
 const livenessProvider = {
   provide: LivenessProvider,
   useFactory: () => {
-    const name = config.LIVENESS_PROVIDER ?? (config.NODE_ENV === 'production' ? 'none' : 'test');
+    const name = config.LIVENESS_PROVIDER ?? (config.NODE_ENV === 'production' ? 'own' : 'test');
+    if (name === 'own') return new OwnLivenessProvider();
     return name === 'test' ? new TestLivenessProvider() : new NoLivenessProvider();
   },
 };
