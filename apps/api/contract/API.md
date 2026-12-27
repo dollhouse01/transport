@@ -33,7 +33,7 @@ Types for every request and reply are in [`interride-api.ts`](interride-api.ts).
 | `POST /auth/forgot-password` | `{ phone }` | `OtpSentResponse` (the same reply whether or not the number is known) |
 | `POST /auth/reset-password` | `ResetPasswordRequest` | `Session`; signs out every other device |
 
-An access token lasts 15 minutes and a refresh token 30 days. A refresh token works once. If an old one is used again, that whole sign-in is closed, so make sure only one refresh runs at a time.
+An access token lasts 15 minutes and a refresh token 30 days. A refresh token works once. If the reply is lost, send the same token again within a minute: it works until the new token has been used, and only the last reply counts. Any other reuse closes the whole sign-in, so make sure only one refresh runs at a time.
 
 ## Profile, files, notifications, support
 

@@ -352,11 +352,35 @@ test('private documents open only for their owner and the right admins', async (
   assert.ok(!(await readFile(`/tmp/interride-test-uploads/${file}`)).includes('PNG'), 'encrypted on disk');
 });
 
-test('a refresh token works once, and reuse closes the sign-in', async () => {
-  const session = await ok('POST', '/auth/login', undefined, { identifier: amaka.phone, password: 'a good password' });
-  const next = await ok('POST', '/auth/refresh', undefined, { refreshToken: session.refreshToken });
-  await refused('UNAUTHENTICATED', 'POST', '/auth/refresh', undefined, { refreshToken: session.refreshToken });
-  await refused('UNAUTHENTICATED', 'POST', '/auth/refresh', undefined, { refreshToken: next.refreshToken });
+test('a refresh token works once, except when its reply was lost', async () => {
+  const signIn = async () =>
+    (await ok('POST', '/auth/login', undefined, { identifier: amaka.phone, password: 'a good password' })).refreshToken as string;
+  const refresh = async (refreshToken: string) => (await ok('POST', '/auth/refresh', undefined, { refreshToken })).refreshToken as string;
+  const closed = (refreshToken: string) => refused('UNAUTHENTICATED', 'POST', '/auth/refresh', undefined, { refreshToken });
+
+  let first = await signIn();
+  await refresh(first);
+  await refresh(first);
+  const arrived = await refresh(first);
+  const next = await refresh(arrived);
+  await closed(first); // its replacement is in use, so this is somebody else
+  await closed(next);
+
+  first = await signIn();
+  const lost = await refresh(first);
+  const kept = await refresh(first);
+  await closed(lost); // it was not lost after all
+  await closed(kept);
+
+  first = await signIn();
+  const late = await refresh(first);
+  await sql(`update refresh_tokens set used_at = used_at - interval '2 minutes' where user_id = $1`, [amaka.id]);
+  await closed(first);
+  await closed(late);
+
+  first = await signIn();
+  const both = await Promise.all([refresh(first), refresh(first)]);
+  assert.notEqual(both[0], both[1]);
 });
 
 test('sign-in codes: five tries, and the number stays taken', async () => {

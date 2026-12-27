@@ -158,23 +158,35 @@ export class AuthService {
     });
   }
 
+  /**
+   * A token works once. The exception is a reply that never arrived: within a minute, and only while its replacement
+   * has not been used, the same token gets a new replacement and the lost one is cancelled.
+   */
   async refresh(token: string): Promise<Session> {
-    const q = this.db.orm;
-    const invalid = new ApiException(401, 'UNAUTHENTICATED', 'Please sign in again');
-    const [row] = await q.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(token)));
-    if (!row || row.revokedAt || row.expiresAt < new Date()) throw invalid;
-    const claimed = await q
-      .update(refreshTokens)
-      .set({ usedAt: new Date() })
-      .where(and(eq(refreshTokens.id, row.id), isNull(refreshTokens.usedAt)))
-      .returning();
-    if (!claimed.length) {
-      // Used twice: one of the two holders is a thief, so close the whole sign-in.
-      await this.revokeFamily(row.familyId);
-      throw invalid;
-    }
-    const [user] = await q.select().from(users).where(eq(users.id, row.userId));
-    return this.newSession(q, this.mustBeActive(user!), row.familyId);
+    const session = await this.db.tx(async (tx) => {
+      const [found] = await tx.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(token)));
+      if (!found) return null;
+      const family = await tx.select().from(refreshTokens).where(eq(refreshTokens.familyId, found.familyId)).orderBy(refreshTokens.id).for('update');
+      const row = family.find((t) => t.id === found.id);
+      if (!row || row.revokedAt || row.expiresAt < new Date()) return null;
+      const usedAt = row.usedAt;
+      if (usedAt && (usedAt < ago(MINUTE) || family.some((t) => t.usedAt && t.usedAt > usedAt))) {
+        // Two people hold this sign-in, and one of them is a thief.
+        await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.familyId, row.familyId));
+        return null;
+      }
+      if (usedAt) {
+        // Marked as used long ago, so if the lost replacement turns up after all, the whole sign-in closes.
+        await tx
+          .update(refreshTokens)
+          .set({ usedAt: new Date(0) })
+          .where(and(eq(refreshTokens.familyId, row.familyId), isNull(refreshTokens.usedAt)));
+      } else await tx.update(refreshTokens).set({ usedAt: new Date() }).where(eq(refreshTokens.id, row.id));
+      const [user] = await tx.select().from(users).where(eq(users.id, row.userId));
+      return this.newSession(tx, this.mustBeActive(user!), row.familyId);
+    });
+    if (!session) throw new ApiException(401, 'UNAUTHENTICATED', 'Please sign in again');
+    return session;
   }
 
   async logout(token: string) {
