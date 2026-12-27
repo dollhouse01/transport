@@ -39,6 +39,7 @@ test('a passenger passes, and the case shows the photos, the result and the face
   const who = await signUp();
   await refused('VALIDATION_FAILED', 'POST', '/liveness-checks', who, { faceCheckConsent: false });
   const check = await start(who);
+  assert.equal(check.test, true);
   assert.equal(check.steps[0], 'look_straight');
   assert.equal(new Set(check.steps).size, 4);
   await refused('VALIDATION_FAILED', 'POST', `/liveness-checks/${check.id}/photos`, who, photos(3));

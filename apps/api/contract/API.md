@@ -65,7 +65,7 @@ An access token lasts 15 minutes and a refresh token 30 days. A refresh token wo
 
 Sending the photos again returns the first result. When `PublicConfig.livenessRequired` is on, any other selfie is refused with 409 `LIVENESS_REQUIRED`. The photos are encrypted and deleted after 30 days; the selfie stays with the verification.
 
-In test mode a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
+The photos must not be mirrored. While `LivenessCheck.test` is true, the test provider answers: a check passes, except: the same photo sent twice fails with `steps_not_followed`, and accounts whose phone number ends in 1111 fail with `not_live` and in 9999 get `unavailable`.
 
 ## Identity check (KYC) for passengers
 

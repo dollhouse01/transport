@@ -56,6 +56,7 @@ export class LivenessService {
       failure: row.failure,
       selfieFileId: row.selfieFileId,
       triesLeft: Math.max(0, TRIES_A_DAY - (await this.failures(this.db.orm, row.userId, ago(DAY)))),
+      test: row.provider === 'test',
     };
   }
 

@@ -304,7 +304,7 @@ export interface FileRef {
 
 // ───────────────────────────── Liveness check ─────────────────────────────
 
-/** What the person does in front of the camera. Left and right are the person's own. `blink` is a photo with the eyes shut. */
+/** What the person does in front of the camera. Left and right are the person's own. `blink` is a photo with the eyes shut, `nod` with the head lowered. */
 export type LivenessStep = 'look_straight' | 'turn_left' | 'turn_right' | 'blink' | 'smile' | 'nod';
 
 /**
@@ -333,6 +333,8 @@ export interface LivenessCheck {
   selfieFileId: Id | null;
   /** Failed tries left in the next 24 hours. */
   triesLeft: number;
+  /** The test provider answers, so the result means nothing. Tell the person taking it. */
+  test: boolean;
 }
 
 // ───────────────────────────── Drivers and vehicles ─────────────────────────────
