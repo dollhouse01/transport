@@ -1,0 +1,79 @@
+# The whole of Ride2Geda on one TEST server. deploy/azure/setup.sh writes the settings to /opt/ride2geda/settings.env.
+# Not for real customers: payments are pretend, ID numbers are checked by a stand-in, and nothing is backed up.
+name: ride2geda
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  db:
+    <<: *common
+    image: postgres:17
+    environment:
+      POSTGRES_USER: interride
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: interride
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "interride"]
+      interval: 5s
+      retries: 20
+
+  api:
+    <<: *common
+    build: ../apps/api
+    environment:
+      # "production" refuses pretend payments and the stand-in for ID numbers, which a test server needs.
+      NODE_ENV: development
+      DATABASE_URL: postgres://interride:${POSTGRES_PASSWORD:?}@db:5432/interride
+      JWT_SECRET: ${JWT_SECRET:?}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?}
+      WEB_SERVER_KEY: ${WEB_SERVER_KEY:?}
+      TEST_SIGN_IN_CODE: ${TEST_SIGN_IN_CODE:?}
+      PUBLIC_URL: https://${SITE_HOST:?}
+      CORS_ORIGINS: https://${SITE_HOST:?}
+      WEB_PAYMENT_RETURN_URL: https://${SITE_HOST:?}/payment
+      TRUST_PROXY: 1
+      PAYMENT_GATEWAY: sandbox
+      IDENTITY_PROVIDER: test
+      LIVENESS_PROVIDER: own
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      retries: 12
+      start_period: 30s
+
+  admin:
+    <<: *common
+    build: ../apps/admin
+    environment:
+      INTERRIDE_API_URL: http://api:4000/v1
+      WEB_SERVER_KEY: ${WEB_SERVER_KEY:?}
+      TRUST_PROXY: 1
+
+  web:
+    <<: *common
+    build:
+      context: ../apps/web
+      args:
+        VITE_API_URL: https://${SITE_HOST:?}/v1
+        VITE_SITE_URL: https://${SITE_HOST:?}
+    environment:
+      SITE_HOST: ${SITE_HOST:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    ports: ["80:80", "443:443", "443:443/udp", "8443:8443"]
+    volumes:
+      # The folder and not the file, or an update that replaces the file would go unseen.
+      - .:/etc/caddy:ro
+      - caddy:/data
+
+volumes:
+  db:
+  uploads:
+  caddy:

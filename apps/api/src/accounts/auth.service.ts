@@ -66,7 +66,7 @@ export class AuthService {
 
   /** With `deliver` false the reply looks the same but no message goes out, so it reveals nothing. */
   private async sendOtp(phone: string, purpose: Purpose, deliver = true): Promise<OtpSentResponse> {
-    const code = randomDigits(6);
+    const code = config.TEST_SIGN_IN_CODE ?? randomDigits(6);
     const expiresAt = inFuture(OTP_LIFETIME);
     await this.db.tx(async (tx) => {
       // One request per number at a time, or parallel calls would all pass the checks below.
@@ -91,7 +91,7 @@ export class AuthService {
       phone,
       expiresAt: iso(expiresAt),
       resendAfter: iso(inFuture(OTP_RESEND_AFTER)),
-      ...(config.NODE_ENV !== 'production' && deliver && { devCode: code }),
+      ...(config.NODE_ENV !== 'production' && !config.TEST_SIGN_IN_CODE && deliver && { devCode: code }),
     };
   }
 

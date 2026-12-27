@@ -33,6 +33,8 @@ The demo data has one admin for each role, passengers, drivers, trips for two we
 under way and a dispute to decide. It also has identity checks with each outcome, bus companies, wallets, a refund
 waiting for approval and a chargeback. It prints the sign-ins when it is done. Text messages are printed in the API's log.
 
+To put everything on a test server on the internet, see [deploy/azure](deploy/azure/README.md).
+
 ## How it is built
 
 - **One lock.** Every change to a trip, or to the negotiations, bookings, payments, refunds and payouts under it, runs

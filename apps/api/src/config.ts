@@ -13,6 +13,8 @@ const envSchema = z.object({
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
     .default(DEV_KEY),
+  /** Six digits that work as everybody's sign-in code, for a test server on the internet. Codes are then never shown in a reply. */
+  TEST_SIGN_IN_CODE: z.string().regex(/^\d{6}$/, 'must be six digits').optional(),
   UPLOAD_DIR: z.string().default('./uploads'),
   /** Comma-separated origins allowed to call the API from a browser. */
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8099'),
@@ -58,6 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const missing = ['JWT_SECRET', 'DATA_ENCRYPTION_KEY', 'DATABASE_URL', 'PUBLIC_URL'].filter((k) => !env[k]);
     if (missing.length) throw new Error(`Set ${missing.join(', ')} in production`);
     if (config.PAYMENT_GATEWAY === 'sandbox') throw new Error('The sandbox gateway takes no real money; use paystack in production');
+    if (config.TEST_SIGN_IN_CODE) throw new Error('One sign-in code for everybody is for test servers only; unset TEST_SIGN_IN_CODE');
     if (config.IDENTITY_PROVIDER === 'test') throw new Error('The test identity provider makes its answers up; use none until a real one is connected');
     if (config.LIVENESS_PROVIDER === 'test') throw new Error('The test liveness provider passes everybody; use own');
     if (config.SMS_PROVIDER === 'console' && !config.ALLOW_CONSOLE_SMS) {

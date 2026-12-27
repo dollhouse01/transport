@@ -1,0 +1,266 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "7686241045147467202"
+    }
+  },
+  "parameters": {
+    "adminName": {
+      "type": "string",
+      "minLength": 2,
+      "metadata": {
+        "description": "Your name, for your administrator account in the console."
+      }
+    },
+    "adminEmail": {
+      "type": "string",
+      "metadata": {
+        "description": "Your email address. You sign in to the console with it."
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "minLength": 12,
+      "metadata": {
+        "description": "Choose a password for the console, at least 12 characters. Keep it in a safe place."
+      }
+    },
+    "testSignInCode": {
+      "type": "securestring",
+      "minLength": 6,
+      "maxLength": 6,
+      "metadata": {
+        "description": "Choose six digits. Testers type them wherever the app or website asks for the code from a text message. Do not use 123456."
+      }
+    },
+    "serverSize": {
+      "type": "string",
+      "defaultValue": "Standard_B2als_v2",
+      "allowedValues": [
+        "Standard_B2als_v2",
+        "Standard_B2ls_v2",
+        "Standard_B2as_v2",
+        "Standard_B2s_v2",
+        "Standard_D2as_v5"
+      ],
+      "metadata": {
+        "description": "The size of the server. If Azure says the size is not available, choose another one here or another region."
+      }
+    },
+    "siteName": {
+      "type": "string",
+      "defaultValue": "[format('ride2geda-{0}', take(uniqueString(resourceGroup().id), 6))]",
+      "minLength": 3,
+      "maxLength": 40,
+      "metadata": {
+        "description": "Leave as it is. The first part of the web address."
+      }
+    },
+    "branch": {
+      "type": "string",
+      "defaultValue": "main",
+      "metadata": {
+        "description": "Leave as it is. The version of the code to put online."
+      }
+    },
+    "serverPassword": {
+      "type": "securestring",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "Leave as it is. Nobody needs this password: the server accepts no remote sign-in."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": "#!/bin/bash\n# The first thing the new server runs. main.bicep puts lines in front that set BRANCH and what setup.sh needs, each in\n# base64 so that no password can break the script.\nset -euo pipefail\n[[ $TEST_SIGN_IN_CODE =~ ^[0-9]{6}$ ]] || { echo 'The test sign-in code must be exactly six digits' >&2; exit 1; }\n[[ $ADMIN_EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$ ]] || { echo 'The admin email is not an email address' >&2; exit 1; }\n\ncloud-init status --wait > /dev/null || true\ninstall -d -m 700 /opt/ride2geda\nif [ ! -d /opt/ride2geda/code ]; then\n  command -v git > /dev/null || { apt-get -o DPkg::Lock::Timeout=600 update -q; apt-get -o DPkg::Lock::Timeout=600 install -qy git; }\n  git clone -q --branch \"$BRANCH\" https://github.com/dollhouse01/transport.git /opt/ride2geda/code\nfi\nexec bash /opt/ride2geda/code/deploy/azure/setup.sh\n",
+    "location": "[resourceGroup().location]",
+    "name": "ride2geda-test",
+    "siteHost": "[format('{0}.{1}.cloudapp.azure.com', toLower(parameters('siteName')), variables('location'))]",
+    "bootstrap": "[join(createArray('#!/bin/bash', format('export BRANCH=$(echo {0} | base64 -d)', base64(parameters('branch'))), format('export SITE_HOST={0}', variables('siteHost')), format('export ADMIN_NAME=$(echo {0} | base64 -d)', base64(parameters('adminName'))), format('export ADMIN_EMAIL=$(echo {0} | base64 -d)', base64(parameters('adminEmail'))), format('export ADMIN_PASSWORD=$(echo {0} | base64 -d)', base64(parameters('adminPassword'))), format('export TEST_SIGN_IN_CODE=$(echo {0} | base64 -d)', base64(parameters('testSignInCode'))), variables('$fxv#0')), '\n')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "web",
+            "properties": {
+              "priority": 100,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "*",
+              "sourceAddressPrefix": "Internet",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRanges": [
+                "80",
+                "443",
+                "8443"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.20.0.0/24"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "server",
+            "properties": {
+              "addressPrefix": "10.20.0.0/27",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('name'))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[variables('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "dnsSettings": {
+          "domainNameLabel": "[toLower(parameters('siteName'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "main",
+            "properties": {
+              "subnet": {
+                "id": "[reference(resourceId('Microsoft.Network/virtualNetworks', variables('name')), '2024-05-01').subnets[0].id]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('name'))]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('name'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[variables('name')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('serverSize')]"
+        },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "diskSizeGB": 64,
+            "managedDisk": {
+              "storageAccountType": "StandardSSD_LRS"
+            }
+          }
+        },
+        "osProfile": {
+          "computerName": "[variables('name')]",
+          "adminUsername": "ride2geda",
+          "adminPassword": "[format('R2g!{0}', parameters('serverPassword'))]"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('name'))]"
+            }
+          ]
+        },
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": true
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('name'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines/extensions",
+      "apiVersion": "2024-07-01",
+      "name": "[format('{0}/{1}', variables('name'), 'install')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "publisher": "Microsoft.Azure.Extensions",
+        "type": "CustomScript",
+        "typeHandlerVersion": "2.1",
+        "autoUpgradeMinorVersion": true,
+        "protectedSettings": {
+          "script": "[base64(variables('bootstrap'))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', variables('name'))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "website": {
+      "type": "string",
+      "value": "[format('https://{0}', variables('siteHost'))]"
+    },
+    "console": {
+      "type": "string",
+      "value": "[format('https://{0}:8443', variables('siteHost'))]"
+    },
+    "appServerAddress": {
+      "type": "string",
+      "value": "[format('https://{0}/v1', variables('siteHost'))]"
+    }
+  }
+}
