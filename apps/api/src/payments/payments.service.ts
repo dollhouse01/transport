@@ -394,6 +394,8 @@ export class PaymentsService {
   }
 
   async resolveRefund(id: string, outcome: 'refunded' | 'retry') {
+    const [refund] = await this.db.orm.select().from(refunds).where(eq(refunds.id, id));
+    if (refund?.failureReason === HELD_FOR_BANK) throw wrongState("This refund waits for the bank's decision. Settle the chargeback first.");
     if (outcome === 'refunded') {
       await this.applyRefund(id, { id: '', status: 'done' }, ['needs_review', 'failed']);
       return;
@@ -420,6 +422,11 @@ export class PaymentsService {
         .onConflictDoNothing()
         .returning();
       if (!added.length) return;
+      // Refunds that are not on their way yet wait too, or the passenger could be paid twice.
+      await tx
+        .update(refunds)
+        .set({ status: 'needs_review', failureReason: HELD_FOR_BANK })
+        .where(and(eq(refunds.paymentId, found.payment.id), eq(refunds.source, 'gateway'), eq(refunds.status, 'pending')));
       const subject = `Chargeback on ${found.booking.reference}`;
       await tx
         .update(settlements)

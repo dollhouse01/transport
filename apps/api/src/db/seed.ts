@@ -4,8 +4,14 @@ import { eq, sql } from 'drizzle-orm';
 import type { AdminRole } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
 import { DriversService } from '../accounts/drivers.service.js';
+import { KycService } from '../accounts/kyc.js';
+import { CommunityService } from '../admin/community.js';
+import { DirectoryService } from '../admin/directory.js';
+import { FleetService } from '../admin/fleet.js';
+import { KycDeskService } from '../admin/kyc.js';
 import { MoneyService } from '../admin/money.js';
 import { PeopleService } from '../admin/people.js';
+import { ApprovalsService, WalletDeskService } from '../admin/wallets.js';
 import { AppModule } from '../app.module.js';
 import { BookingsService } from '../bookings/bookings.service.js';
 import { NegotiationsService } from '../bookings/negotiations.service.js';
@@ -20,8 +26,9 @@ import { PayoutsService } from '../payments/payouts.service.js';
 import { SandboxGateway } from '../payments/sandbox.gateway.js';
 import { SupportService } from '../support/support.js';
 import { TripsService } from '../trips/trips.service.js';
+import { WalletsService } from '../wallets/wallets.service.js';
 import { Db } from './db.js';
-import { admins, bookings as bookingTable, trips as tripTable, users } from './schema.js';
+import { admins, bookings as bookingTable, payments as paymentTable, trips as tripTable, users } from './schema.js';
 
 if (config.NODE_ENV === 'production') throw new Error('The demo data has public passwords. Never load it in production.');
 
@@ -50,6 +57,16 @@ const [files, drivers, people, money, trips, negotiations, bookings, payments, p
   app.get(PayoutsService),
   app.get(SupportService),
   app.get(Jobs),
+];
+const [kyc, kycDesk, fleet, walletDesk, approvals, wallets, community, directory] = [
+  app.get(KycService),
+  app.get(KycDeskService),
+  app.get(FleetService),
+  app.get(WalletDeskService),
+  app.get(ApprovalsService),
+  app.get(WalletsService),
+  app.get(CommunityService),
+  app.get(DirectoryService),
 ];
 const gateway = app.get(Gateway) as SandboxGateway;
 const passwordHash = await hashPassword(PASSWORD);
@@ -100,6 +117,7 @@ async function driver(legalName: string, car: [make: string, model: string, year
     licenceExpiresOn: nextYear,
     licenceFileId: await upload('licence'),
     selfieFileId: await upload('selfie'),
+    identityCheckConsent: true,
   });
   const [make, model, year, colour, plateNumber, capacity] = car;
   const vehicle = await drivers.addVehicle(row.id, {
@@ -131,6 +149,101 @@ const grace = await driver('Grace Ochefu', ['Honda', 'Accord', 2014, 'Black', 'K
 const ibrahim = await driver('Ibrahim Sani', ['Toyota', 'Sienna', 2011, 'Blue', 'GWA789DE', 6]);
 await driver('Peter Danjuma', ['Kia', 'Rio', 2015, 'White', 'JOS321FG', 4], false);
 
+// Passengers' identity checks. The test provider answers by the number's last four digits.
+const chidi = await user('Chidi Nwosu');
+const halima = await user('Halima Yusuf');
+const emeka = await user('Emeka Obi');
+const bola = await user('Bola Adeyemi');
+async function verify(who: UserRow, identityNumber: string) {
+  await kyc.submit(who, {
+    dateOfBirth: '1994-08-21',
+    identityType: 'nin',
+    identityNumber,
+    identityFileId: (await files.save(who.id, 'identity', PIXEL)).id,
+    selfieFileId: (await files.save(who.id, 'selfie', PIXEL)).id,
+    address: '14 Adetokunbo Ademola Crescent, Wuse 2, Abuja',
+    identityCheckConsent: true,
+  });
+}
+await verify(amaka, '22222220001');
+await verify(chidi, '22222220002');
+await verify(tunde, '22222220003');
+await verify(halima, '22222221111'); // does not match
+await verify(emeka, '22222220000'); // no such number
+await verify(bola, '22222220002'); // the same number as Chidi
+await kycDesk.decide(staff.verifier, `customer_${amaka.id}`, { decision: 'approve' });
+await kycDesk.decide(staff.verifier, `customer_${chidi.id}`, { decision: 'approve' });
+
+// ── Companies, buses and terminals ──
+
+const inDays = (days: number) => lagosDate(new Date(Date.now() + days * DAY));
+const paper = async (type: 'cac_certificate' | 'operating_licence', expiresOn?: string) => ({
+  type,
+  fileId: (await files.save(null, 'company', PIXEL)).id,
+  expiresOn,
+});
+async function company(name: string, rcNumber: string, cityId: string, contactName: string, licenceDays: number) {
+  const { id, kycCaseId } = await fleet.saveCompany(staff.verifier, null, {
+    name,
+    rcNumber,
+    cityId,
+    contactName,
+    phone: '+2348039000001',
+    email: `office@${name.split(' ')[0]!.toLowerCase()}.test`,
+    address: '5 Transport Road',
+    directors: [{ name: contactName }],
+    documents: [await paper('cac_certificate'), await paper('operating_licence', inDays(licenceDays))],
+  });
+  await kycDesk.runCheck(staff.verifier, kycCaseId, { type: 'cac' });
+  return { id, kycCaseId };
+}
+const benue = await company('Middle Belt Express', 'RC1000001', 'makurdi', 'Terna Iorfa', 12);
+const coastal = await company('Coastal Lines', 'RC1000002', 'lagos', 'Folake Adebayo', 300);
+await company('Plateau Shuttle', 'RC1001111', 'jos', 'Dung Pam', 200);
+for (const c of [benue, coastal]) await kycDesk.decide(staff.verifier, c.kycCaseId, { decision: 'approve' });
+
+const terminal = (name: string, cityId: string, lat: number, lng: number, companyIds: string[]) =>
+  fleet.saveTerminal(staff.verifier, null, { name, cityId, lat, lng, address: 'Main road', phone: '+2348039000002', opensAt: '05:00', closesAt: '21:00', companyIds });
+const utako = await terminal('Utako Park', 'abuja', 9.0667, 7.4333, [benue.id, coastal.id]);
+const northBank = await terminal('North Bank Terminal', 'makurdi', 7.7549, 8.5521, [benue.id]);
+const ojota = await terminal('Ojota Terminal', 'lagos', 6.5869, 3.3789, [coastal.id]);
+
+async function bus(companyId: string, plateNumber: string, model: string, seats: number, insuranceDays: number, approve = true) {
+  const row = await fleet.saveBus(staff.verifier, null, {
+    companyId,
+    plateNumber,
+    make: 'Toyota',
+    model,
+    year: 2019,
+    seats,
+    airConditioned: true,
+    insuranceExpiresOn: inDays(insuranceDays),
+    roadworthinessExpiresOn: inDays(180),
+  });
+  if (approve) await fleet.decideBus(staff.verifier, row.id, { decision: 'approve' });
+  return row;
+}
+const hiace = await bus(benue.id, 'MKD204XA', 'Hiace', 14, 20);
+const coaster = await bus(coastal.id, 'LND881XB', 'Coaster', 30, 240);
+await bus(coastal.id, 'LND882XB', 'Coaster', 30, 240, false);
+for (const [companyId, from, to, busId, departsAt, hours, fare] of [
+  [benue.id, utako.id, northBank.id, hiace.id, '07:00', 5, 9_000],
+  [benue.id, northBank.id, utako.id, hiace.id, '14:00', 5, 9_000],
+  [coastal.id, ojota.id, utako.id, coaster.id, '06:30', 12, 28_000],
+] as const) {
+  await fleet.saveSchedule(staff.verifier, null, {
+    companyId,
+    fromTerminalId: from,
+    toTerminalId: to,
+    busId,
+    days: [1, 2, 3, 4, 5, 6],
+    departsAt,
+    durationMinutes: hours * 60,
+    farePerSeatKobo: fare * 100,
+  });
+}
+await fleet.setDriver(staff.verifier, benue.id, ibrahim.user.id, true);
+
 // ── Trips ──
 
 const PLACES: Record<string, string> = {
@@ -157,14 +270,15 @@ function publish(d: Driver, from: string, to: string, departure: Date, hours: nu
     luggageAllowance: 'One bag each',
   });
 }
-async function pay(passenger: UserRow, bookingId: string) {
-  const { payment } = await payments.initialize(passenger, { bookingId });
+async function pay(passenger: UserRow, bookingId: string, useWallet = false) {
+  const { payment } = await payments.initialize(passenger, { bookingId, useWallet });
+  if (payment.gateway === 'wallet') return;
   await gateway.finish(payment.reference, 'success');
   await payments.check(payment.reference);
 }
-async function book(passenger: UserRow, tripId: string, seats = 1) {
+async function book(passenger: UserRow, tripId: string, seats = 1, useWallet = false) {
   const booking = await bookings.create(passenger, { tripId, seats });
-  await pay(passenger, booking.id);
+  await pay(passenger, booking.id, useWallet);
   return booking.id;
 }
 async function board(d: Driver, bookingId: string) {
@@ -185,6 +299,11 @@ async function age(tripId: string, days: number) {
 const soon = () => new Date(Date.now() + HOUR);
 
 for (const [days, d, riders, rating] of [
+  [44, musa, [amaka, chidi], 4],
+  [37, grace, [tunde], 5],
+  [31, ibrahim, [ngozi, chidi, amaka], 5],
+  [24, musa, [chidi], 3],
+  [18, ibrahim, [tunde, ngozi], 5],
   [12, musa, [amaka, tunde], 5],
   [9, grace, [amaka], 5],
   [6, ibrahim, [ngozi, tunde], 4],
@@ -198,11 +317,11 @@ for (const [days, d, riders, rating] of [
   await trips.complete(d.user, trip.id);
   for (const [rider, id] of ids) {
     await bookings.confirmArrival(rider, id);
-    await bookings.review(rider, id, { rating, comment: 'Smooth trip, left on time.' });
+    await bookings.review(rider, id, { rating, comment: rating === 3 ? 'Good. Call me on my other line next time.' : 'Smooth trip, left on time.' });
   }
   await age(trip.id, days);
 }
-const ready = await money.settlements({ page: 1, pageSize: 2, status: 'ready' });
+const ready = await money.settlements({ page: 1, pageSize: 9, status: 'ready' });
 for (const s of ready.items) await money.changeSettlement(staff.finance, s.id, 'release');
 
 // A dispute waiting for a decision.
@@ -250,10 +369,60 @@ await support.create(amaka, {
   subject: 'I left my umbrella in the car',
   description: 'A black umbrella, on the back seat of the Camry. Please ask the driver.',
 });
+
+// ── Wallets, credit, approvals and a chargeback ──
+
+async function change(who: UserRow, bucket: 'balance' | 'credit', amountKobo: number, note: string, expiresOn?: string) {
+  const { id } = await walletDesk.ofUser(who.id);
+  return walletDesk.requestChange(staff.support, id, { bucket, amountKobo, note, expiresOn });
+}
+const approve = async (request: { id: string }) => approvals.decide(staff.finance, request.id, true);
+await approve(await change(amaka, 'credit', 2_000_00, 'Sorry about the late start on your last trip', inDays(60)));
+await approve(await change(tunde, 'balance', 4_000_00, 'Fare difference from your last trip'));
+await approve(await change(tunde, 'credit', 1_500_00, 'Thank you for your patience', inDays(5)));
+await change(ngozi, 'credit', 3_000_00, 'Goodwill after the Jos trip', inDays(90));
+
+await walletDesk.createPromotion(staff.finance, {
+  code: 'WELCOME1000',
+  description: 'NGN 1,000 towards a first ride',
+  creditKobo: 1_000_00,
+  creditValidDays: 30,
+  startsAt: iso(new Date(Date.now() - DAY)),
+  endsAt: iso(new Date(Date.now() + 90 * DAY)),
+  usageLimit: 500,
+  newCustomersOnly: true,
+});
+await wallets.redeem(halima, 'WELCOME1000', { page: 1, pageSize: 20 });
+await wallets.redeem(emeka, 'WELCOME1000', { page: 1, pageSize: 20 });
+
+const at14 = upcoming.filter((t) => t.driverId === ibrahim.user.id && t.originCityId === 'abuja');
+await book(amaka, at14[1]!.id, 1, true); // part credit, part card
+const wholeCar = await book(chidi, at14[2]!.id, 5);
+const paymentOf = async (bookingId: string) => (await db.orm.select().from(paymentTable).where(eq(paymentTable.bookingId, bookingId)))[0]!;
+await money.refund(staff.finance, (await paymentOf(wholeCar)).id, { reason: 'The wedding was moved to another state' }); // waits for approval
+const contested = await book(bola, at14[3]!.id);
+await payments.chargeback({
+  kind: 'chargeback',
+  paymentReference: (await paymentOf(contested)).reference,
+  reason: 'fraud',
+  respondBy: new Date(Date.now() + 5 * DAY),
+});
+
+// ── Notes, reviews and announcements ──
+
+await directory.addNote(staff.support, ngozi.id, 'Prefers to be called after 5 pm.');
+const { items: ratings } = await community.reviews({ page: 1, pageSize: 50 });
+await community.setHidden(staff.support, ratings.find((review) => review.rating === 3)!.id, true, 'Shared a phone number');
+await community.announce(staff.support, {
+  title: 'Travelling for the holidays?',
+  body: 'Seats go quickly in the last week of December. Book early.',
+  audience: 'customers',
+});
 await jobs.runAll();
 await app.close();
 
 console.log(`Demo data is ready. Every password is "${PASSWORD}".
 Admins:     superadmin@interride.test, verifier@…, support@…, finance@…
 Passengers: amaka@interride.test (08030000001), tunde@…, ngozi@…
+            chidi@…, halima@…, emeka@…, bola@… (identity checks with each outcome)
 Drivers:    musa@interride.test, grace@…, ibrahim@…; peter@… waits for approval`);

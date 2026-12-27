@@ -34,7 +34,7 @@ process.env.PAYSTACK_BASE_URL = `http://localhost:${(paystack.address() as Addre
 
 // `base`, `sql` and `jobs` are filled in when the app starts, so they are read from the module.
 const harness = await import('./harness.js');
-const { admin, approvedDriver, booksBalance, call, departIn, naira, ok, publish, signUp, useApp } = harness;
+const { admin, approvedDriver, booksBalance, call, departIn, naira, ok, publish, refused, signUp, useApp } = harness;
 useApp();
 
 const count = (route: string) => calls.filter((c) => c.route === route).length;
@@ -173,5 +173,66 @@ test('a payout whose answer is lost is sent again under the same reference', asy
   routes['GET /transfer/verify'] = () => ({ data: { transfer_code: 'TRF_1', status: 'reversed' } });
   await webhook('transfer.reversed', { reference: sent[0].reference });
   assert.equal((await row()).status, 'failed');
+  await booksBalance();
+});
+
+const dispute = (reference: string) =>
+  webhook('charge.dispute.create', { transaction: { reference }, category: 'fraud', dueAt: new Date(Date.now() + 86_400_000).toISOString() });
+const openChargeback = async (bookingId: string) => {
+  const { items } = await ok('GET', '/admin/chargebacks?status=needs_response', await admin('finance'));
+  return items.find((c: { bookingId: string }) => c.bookingId === bookingId);
+};
+
+test('a refund waits while the bank has a chargeback open, and goes out when it is won', async () => {
+  const { passenger, booking, payment, status } = await paid();
+  const finance = await admin('finance');
+  routes['POST /refund'] = () => ({ data: { id: 88, status: 'processed' } });
+  const before = count('POST /refund');
+  await ok('POST', `/bookings/${booking.id}/cancel`, passenger, { reason: 'Changed plans' });
+  assert.equal(await dispute(payment.reference), 200);
+  assert.equal(await dispute(payment.reference), 200, 'a repeat adds nothing');
+  await harness.jobs.runAll();
+  assert.equal(count('POST /refund'), before);
+  assert.equal(await status(), 'refund_pending');
+
+  const { items: held } = await ok('GET', '/admin/refunds?status=needs_review', finance);
+  await refused('INVALID_STATE', 'POST', `/admin/refunds/${held[0].id}/resolve`, finance, { outcome: 'retry' });
+  await refused('INVALID_STATE', 'POST', `/admin/payments/${payment.id}/refund`, finance, { reason: 'They asked again' });
+
+  const chargeback = await openChargeback(booking.id);
+  assert.equal(chargeback.amountKobo, naira(12_500));
+  await ok('PATCH', `/admin/chargebacks/${chargeback.id}`, finance, { status: 'submitted' });
+  await ok('PATCH', `/admin/chargebacks/${chargeback.id}`, finance, { status: 'won', note: 'They had cancelled in time' });
+  await refused('INVALID_STATE', 'PATCH', `/admin/chargebacks/${chargeback.id}`, finance, { status: 'lost' });
+  await harness.jobs.runAll();
+  assert.equal(count('POST /refund'), before + 1);
+  assert.equal(await status(), 'refunded');
+  await booksBalance();
+});
+
+test('a lost chargeback is money out, and the refund is never sent as well', async () => {
+  const { passenger, booking, payment, status } = await paid();
+  const finance = await admin('finance');
+  await dispute(payment.reference);
+  const before = count('POST /refund');
+  await ok('POST', `/bookings/${booking.id}/cancel`, passenger, { reason: 'Changed plans' });
+  const chargeback = await openChargeback(booking.id);
+  await ok('PATCH', `/admin/chargebacks/${chargeback.id}`, finance, { status: 'lost' });
+  await harness.jobs.runAll();
+  assert.equal(count('POST /refund'), before);
+  assert.equal(await status(), 'refunded');
+  assert.equal((await booksBalance()).chargebacksKobo, naira(12_500));
+});
+
+test('a chargeback on a top-up freezes the wallet', async () => {
+  const passenger = await signUp();
+  await ok('PATCH', '/admin/settings', await admin('super_admin'), { walletTopUpsEnabled: true });
+  const { topUp } = await ok('POST', '/wallet/top-ups', passenger, { amountKobo: naira(2_000) });
+  routes['GET /transaction/verify'] = () => ({ data: { status: 'success', amount: naira(2_000), currency: 'NGN' } });
+  await webhook('charge.success', { reference: topUp.reference });
+  await webhook('charge.success', { reference: topUp.reference });
+  assert.equal((await ok('GET', '/wallet', passenger)).balanceKobo, naira(2_000));
+  await dispute(topUp.reference);
+  assert.equal((await ok('GET', '/wallet', passenger)).status, 'frozen');
   await booksBalance();
 });

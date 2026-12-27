@@ -1715,7 +1715,7 @@ export interface AdvancedAnalytics {
   previous: { from: IsoDate; to: IsoDate };
   headline: {
     name: 'new_customers' | 'active_customers' | 'active_drivers' | 'paid_bookings' | 'collected' | 'fees';
-    /** Kobo for collected and fees. */
+    /** Kobo for collected and fees. Collected is after refunds; in PaymentsSummary it is before them. */
     value: number;
     previous: number;
   }[];
