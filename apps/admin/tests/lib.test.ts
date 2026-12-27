@@ -35,6 +35,8 @@ test("settings: naira becomes kobo, and an empty box is refused rather than zero
   form.set("feeType", "fixed");
   expect(readSettings(form)).toBe("Choose a fee type.");
   form.set("localFeeType", "percent");
+  expect(readSettings(form)).toContain("liveness check on the website");
+  form.set("webLiveness", "nobody");
   form.set("feeFixedKobo", "500");
   expect(readSettings(form)).toMatchObject({ feeFixedKobo: 50_000, cancelFeeRefundable: false, localFeeType: "percent", localFeeFixedKobo: 0 });
   form.set("maxCounterOffers", "");

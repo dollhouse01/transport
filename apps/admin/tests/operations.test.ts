@@ -90,6 +90,7 @@ test("liveness: only a check that did not happen is null, and an administrator c
   for (const status of ["passed", "unavailable"]) expect(people.some((k) => k.liveness?.status === status), status).toBe(true);
   expect(people.some((k) => !k.liveness)).toBe(true);
   for (const k of people) expect(k.checks.some((c) => c.type === "liveness")).toBe(k.liveness !== null);
+  for (const l of people.flatMap((k) => k.liveness ?? [])) if (l.status === "passed") expect(l.doubts).toEqual([]);
   // Photos go after 30 days.
   const today = new Date().toISOString().slice(0, 10);
   const photos = people.flatMap((k) => k.liveness ?? []).map((l) => ({ past: l.photosDeletedOn < today, due: l.photosDeletedOn === today, kept: l.photos.some((p) => p.fileId) }));

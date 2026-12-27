@@ -50,6 +50,8 @@ export const SETTING_SWITCHES = {
   walletTopUpsEnabled: "Customers can add money to their wallet",
 } as const;
 
+export const WEB_LIVENESS: Record<Settings["webLiveness"], string> = { nobody: "Nobody, only in the app", passengers: "Passengers only", everyone: "Passengers and drivers" };
+
 /** Reads the settings form. Returns the problem instead when a value can't be used. */
 export function readSettings(form: FormData): Settings | string {
   const numbers = {} as Record<NumberSetting, number>;
@@ -64,6 +66,8 @@ export function readSettings(form: FormData): Settings | string {
   }
   const [feeType, localFeeType] = [form.get("feeType"), form.get("localFeeType")];
   if ((feeType !== "fixed" && feeType !== "percent") || (localFeeType !== "fixed" && localFeeType !== "percent")) return "Choose a fee type.";
+  const webLiveness = (Object.keys(WEB_LIVENESS) as Settings["webLiveness"][]).find((w) => w === form.get("webLiveness"));
+  if (!webLiveness) return "Choose who may do the liveness check on the website.";
   const switches = Object.fromEntries(Object.keys(SETTING_SWITCHES).map((k) => [k, form.has(k)])) as Record<keyof typeof SETTING_SWITCHES, boolean>;
-  return { ...numbers, feeType, localFeeType, ...switches };
+  return { ...numbers, feeType, localFeeType, webLiveness, ...switches };
 }

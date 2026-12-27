@@ -62,9 +62,9 @@ export function operationsApi({ admin, db, core, need, reasonNeeded, find, stamp
       if (!kyc.availableChecks.includes(type)) throw new ApiFailure("This check can't be run on this case.", 400);
       const digits = type === "nin" ? kyc.identityNumberMasked?.slice(-4) : undefined;
       const status: IdentityCheckStatus = digits === "0000" ? "not_found" : digits === "1111" ? "mismatch" : digits === "9999" ? "unavailable" : "passed";
-      const fields = { nin: ["Name", "Date of birth", "Phone"], driving_licence: ["Name", "Licence number", "Expiry date"], face_match: ["Selfie and ID photo"], cac: ["Company name", "RC number", "Directors"], bank_account: ["Account name"] }[type];
+      const fields = { nin: ["Name", "Date of birth", "Phone"], driving_licence: ["Name", "Licence number", "Expiry date"], face_match: ["Selfie and NIN photo"], id_photo: ["Selfie and ID photo"], cac: ["Company name", "RC number", "Directors"], bank_account: ["Account name"] }[type];
       const check = {
-        id: crypto.randomUUID(), type, status, provider: "test", providerReference: status === "unavailable" ? null : `TEST-${Date.now().toString().slice(-6)}`,
+        id: crypto.randomUUID(), type, status, provider: type === "id_photo" ? "ride2geda" : "test", providerReference: status === "unavailable" || type === "id_photo" ? null : `TEST-${Date.now().toString().slice(-6)}`,
         comparisons: status === "passed" || status === "mismatch" ? fields.map((field, i) => ({ field, result: status === "mismatch" && i === 0 ? ("mismatch" as const) : ("match" as const) })) : [],
         runBy: admin.name, createdAt: stamp(),
       };

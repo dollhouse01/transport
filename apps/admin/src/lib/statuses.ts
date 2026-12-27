@@ -23,7 +23,7 @@ export const TICKET_CATEGORIES = keys<TicketCategory>({ sos: 1, incident: 1, dis
 export const TICKET_PRIORITIES = keys<TicketPriority>({ urgent: 1, high: 1, normal: 1 });
 
 export const KYC_SUBJECTS = keys<KycSubjectType>({ customer: 1, driver: 1, company: 1 });
-export const CHECK_TYPES = keys<RunnableCheckType>({ nin: 1, driving_licence: 1, face_match: 1, cac: 1, bank_account: 1 });
+export const CHECK_TYPES = keys<RunnableCheckType>({ nin: 1, driving_licence: 1, face_match: 1, id_photo: 1, cac: 1, bank_account: 1 });
 export const SERVICE_STATUSES = keys<ServiceStatus>({ in_service: 1, maintenance: 1, retired: 1 });
 export const EXPIRING_KINDS = keys<ExpiringDocument["kind"]>({ driving_licence: 1, vehicle_insurance: 1, vehicle_roadworthiness: 1, bus_insurance: 1, bus_roadworthiness: 1, company_document: 1 });
 export const APPROVAL_STATUSES = keys<Approval["status"]>({ waiting: 1, approved: 1, declined: 1 });

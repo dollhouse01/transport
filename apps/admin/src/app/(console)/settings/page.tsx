@@ -3,7 +3,7 @@ import { saveSettings } from "@/app/actions";
 import { ActionForm } from "@/components/forms";
 import { PageHead, Section } from "@/components/ui";
 import { requireSession } from "@/lib/session";
-import { inNaira, localName, SETTING_RULES, SETTING_SWITCHES, type NumberSetting, type TripRule } from "@/lib/settings-rules";
+import { inNaira, localName, SETTING_RULES, SETTING_SWITCHES, type NumberSetting, type TripRule, WEB_LIVENESS } from "@/lib/settings-rules";
 import type { Settings } from "@/lib/api/interride-api";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -50,6 +50,10 @@ export default async function SettingsPage() {
         {box("customerKycRequired")}
         {box("autoNinCheck")}
         {box("livenessRequired")}
+        <label className="field narrow"><span>Who may do the liveness check on the website</span>
+          <select name="webLiveness" defaultValue={settings.webLiveness}>{Object.entries(WEB_LIVENESS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+          <small>A recording can be played into a browser, so a check in the app is safer.</small>
+        </label>
         <small>The provider may charge for each check.</small>
       </Section>
       <Section title="Wallets">

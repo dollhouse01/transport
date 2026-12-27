@@ -53,7 +53,7 @@ TRUST_PROXY=1     # how many proxies (load balancer, nginx) stand in front of th
 - Money is whole kobo everywhere except in what people read and type, which is naira (`src/lib/format.ts`). Times are shown in Nigerian time.
 - Credit, balance corrections and refunds above the limit in Settings wait on the Approvals page. Whoever asked can't approve.
 - A register check records an answer and decides nothing: a person approves or refuses. Until an identity provider is connected, checks use the API's test provider and the page says so.
-- The KYC case shows how the selfie was taken. Its photos are opened only when asked for, because each opening is written to the audit log.
+- The KYC case shows how the selfie was taken, what Ride2Geda's own face check doubted, and whether it was done on the website, where it is easier to fool. A passed check never approves anyone. Its photos are opened only when asked for, because each opening is written to the audit log.
 - Live pages ask the server again every 20 to 30 seconds. The browser has no socket, because that would need the token. Opening the route a vehicle travelled is written to the audit log, so it is loaded only when asked for.
 - The map (`src/lib/nigeria.json`) is drawn by the console from Natural Earth's public domain state outlines. No map service sees where anyone is.
 - Two-step sign-in is under "Your sign-in". On sample data the code is always 123456.
