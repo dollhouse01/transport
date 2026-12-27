@@ -17,7 +17,7 @@ import { BookingsService } from '../bookings/bookings.service.js';
 import { NegotiationsService } from '../bookings/negotiations.service.js';
 import type { Actor, UserRow } from '../common/auth.js';
 import { hashPassword } from '../common/crypto.js';
-import { DAY, HOUR, iso, lagosDate, lagosTime } from '../common/time.js';
+import { DAY, HOUR, MINUTE, iso, lagosDate, lagosTime } from '../common/time.js';
 import { config } from '../config.js';
 import { Jobs } from '../jobs.js';
 import { Gateway } from '../payments/gateway.js';
@@ -28,7 +28,7 @@ import { SupportService } from '../support/support.js';
 import { TripsService } from '../trips/trips.service.js';
 import { WalletsService } from '../wallets/wallets.service.js';
 import { Db } from './db.js';
-import { admins, bookings as bookingTable, payments as paymentTable, trips as tripTable, users } from './schema.js';
+import { admins, bookings as bookingTable, payments as paymentTable, tripLocations, trips as tripTable, users } from './schema.js';
 
 if (config.NODE_ENV === 'production') throw new Error('The demo data has public passwords. Never load it in production.');
 
@@ -117,7 +117,7 @@ async function driver(legalName: string, car: [make: string, model: string, year
     licenceExpiresOn: nextYear,
     licenceFileId: await upload('licence'),
     selfieFileId: await upload('selfie'),
-    identityCheckConsent: true,
+    identityCheckConsent: approve, // Peter has not agreed to it
   });
   const [make, model, year, colour, plateNumber, capacity] = car;
   const vehicle = await drivers.addVehicle(row.id, {
@@ -338,6 +338,9 @@ const moving = await publish(ibrahim, 'abuja', 'kaduna', soon(), 3, 6, 6_000);
 const movingId = await book(tunde, moving.id, 2);
 await board(ibrahim, movingId);
 await trips.start(ibrahim.user, moving.id, { lat: 9.4, lng: 7.4, recordedAt: iso(new Date()) });
+await db.orm.insert(tripLocations).values(
+  [9.06, 9.14, 9.22, 9.31].map((lat, i) => ({ tripId: moving.id, lat, lng: 7.49 - i * 0.02, recordedAt: new Date(Date.now() - (4 - i) * 5 * MINUTE) })),
+);
 
 // Upcoming trips every day for two weeks.
 for (let day = 1; day <= 14; day++) {
