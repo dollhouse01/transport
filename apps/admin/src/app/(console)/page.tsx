@@ -13,15 +13,20 @@ export default async function OverviewPage() {
   const attention = [
     { n: alerts.openSos, text: ["SOS alert open", "SOS alerts open"], href: "/support?category=sos", urgent: true, show: can("tickets.read") },
     { n: alerts.disputedBookings, text: ["booking in dispute", "bookings in dispute"], href: "/bookings?status=disputed", show: true },
+    { n: alerts.openRiskFlags, text: ["risk flag to look at", "risk flags to look at"], href: "/risk?status=open", show: can("verification.read") },
+    { n: alerts.openChargebacks, text: ["chargeback to answer", "chargebacks to answer"], href: "/payments?tab=chargebacks&status=needs_response", show: can("payments.read") },
+    { n: alerts.approvalsWaiting, text: ["request waiting for approval", "requests waiting for approval"], href: "/approvals?status=waiting", show: can("payments.read") },
     { n: alerts.refundsNeedingReview, text: ["refund to check with the gateway", "refunds to check with the gateway"], href: "/payments?tab=refunds&status=needs_review", show: can("payments.read") },
-    { n: alerts.driversToReview, text: ["driver waiting for verification", "drivers waiting for verification"], href: "/drivers?status=pending", show: true },
+    { n: alerts.driversToReview, text: ["driver waiting for verification", "drivers waiting for verification"], href: can("verification.read") ? "/kyc?subjectType=driver" : "/drivers?status=pending", show: true },
+    { n: alerts.kycToReview, text: ["customer waiting for KYC", "customers waiting for KYC"], href: "/kyc?subjectType=customer", show: can("verification.read") },
+    { n: alerts.companiesToReview, text: ["bus company waiting for KYC", "bus companies waiting for KYC"], href: "/kyc?subjectType=company", show: can("verification.read") },
     { n: alerts.vehiclesToReview, text: ["vehicle waiting for verification", "vehicles waiting for verification"], href: "/vehicles?status=pending", show: can("verification.read") },
     { n: alerts.settlementsReady, text: ["driver payout ready to release", "driver payouts ready to release"], href: "/payments?tab=settlements&status=ready", show: can("payments.read") },
     { n: alerts.openTickets, text: ["support ticket open", "support tickets open"], href: "/support", show: can("tickets.read") },
   ].filter((a) => a.show && a.n > 0);
   return (
     <>
-      <PageHead title="Overview" />
+      <PageHead title="Overview" actions={<Link className="button plain" href="/tracker">Live tracker, {formatNumber(trips.in_progress)} on the road</Link>} />
       <div className="stack">
         <div className="split">
           <Section title="Needs attention">

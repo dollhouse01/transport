@@ -10,6 +10,8 @@ const headers = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Company papers are uploaded through a server action; the API takes files up to 10 MB.
+  experimental: { serverActions: { bodySizeLimit: "11mb" } },
   turbopack: { root: __dirname },
   async headers() {
     return [{ source: "/:path*", headers }];

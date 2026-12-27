@@ -3,8 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { AdminApi } from "@/lib/api/contract";
-import { demoApi } from "@/lib/api/demo/api";
-import { demoAdmins } from "@/lib/api/demo/seed";
+import { demoAdmin, demoApi } from "@/lib/api/demo/api";
 import { httpApi, me, SignedOut } from "@/lib/api/http";
 import type { Admin } from "@/lib/api/interride-api";
 import { can, type Permission } from "@/lib/permissions";
@@ -33,7 +32,7 @@ export const requireSession = cache(async (): Promise<Session> => {
   let admin: Admin | undefined;
   let api: AdminApi;
   if (source.kind === "demo") {
-    admin = demoAdmins().find((a) => a.id === token);
+    admin = demoAdmin(token);
     if (!admin) redirect("/login");
     api = demoApi(admin);
   } else {

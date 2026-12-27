@@ -1,12 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 import type { AdminApi } from "@/lib/api/contract";
-import { demoApi } from "@/lib/api/demo/api";
-import { buildDemoData, demoAdmins, type DemoData } from "@/lib/api/demo/seed";
+import { buildDemoStore, demoApi, type DemoStore } from "@/lib/api/demo/api";
+import { demoAdmins } from "@/lib/api/demo/seed";
 
-let db: DemoData;
+let db: DemoStore;
 let api: AdminApi;
 const as = (role: string) => demoApi(demoAdmins().find((a) => a.role === role)!, db);
-beforeEach(() => { db = buildDemoData(); api = as("super_admin"); });
+beforeEach(() => { db = buildDemoStore(); api = as("super_admin"); });
 
 /** Every booking's money must agree with the ledger, before and after any change. */
 function checkMoney() {
@@ -14,7 +14,8 @@ function checkMoney() {
     const moves = db.ledger.filter((l) => l.bookingId === b.id);
     const refunds = moves.filter((l) => l.type === "refund").reduce((s, l) => s - l.amountKobo, 0);
     expect(refunds, b.reference).toBe(b.refundedKobo);
-    expect(moves.reduce((s, l) => s + l.amountKobo, 0), b.reference).toBeGreaterThanOrEqual(0);
+    // What the wallet paid never went through the gateway, so InterRide adds it.
+    expect(moves.reduce((s, l) => s + l.amountKobo, b.fromWalletKobo), b.reference).toBeGreaterThanOrEqual(0);
   }
 }
 

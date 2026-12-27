@@ -31,13 +31,14 @@ const DAY = 24 * HOUR;
 export const DEMO_SETTINGS: Settings = {
   feeType: "fixed", feeFixedKobo: 50_000, feePercent: 5, maxCounterOffers: 3, minOfferPercent: 50, offerExpiryMinutes: 120,
   paymentWindowMinutes: 15, maxNegotiationsPerTrip: 3, cancelFullRefundHoursBefore: 24, cancelLateRefundPercent: 50,
-  cancelFeeRefundable: false, noShowGraceMinutes: 30, completionTimeoutHours: 24,
+  cancelFeeRefundable: false, noShowGraceMinutes: 30, completionTimeoutHours: 24, customerKycRequired: false, autoNinCheck: false,
+  walletTopUpsEnabled: false, walletLimitKobo: 5_000_000, walletLimitVerifiedKobo: 30_000_000, refundApprovalAboveKobo: 3_000_000,
 };
 
 export const demoAdmins = (now = Date.now()): Admin[] => (
   [["demo-super", "Demo Super Admin", "super"], ["demo-verifier", "Demo Verifier", "verifier"], ["demo-finance", "Demo Finance", "finance"], ["demo-support", "Demo Support", "support"]] as const
 ).map(([id, name, short]) => ({
-  id, name, email: `${short}@example.com`, role: short === "super" ? "super_admin" : short, active: true,
+  id, name, email: `${short}@example.com`, role: short === "super" ? "super_admin" : short, active: true, twoStep: false,
   lastLoginAt: new Date(now - 3 * HOUR).toISOString(), createdAt: new Date(now - 95 * DAY).toISOString(),
 }));
 
@@ -46,18 +47,21 @@ const LAST = ["Okafor", "Abdullahi", "Orjime", "Suleiman", "Adeyemi", "Eze", "Da
 const CARS: [string, string, number][] = [["Toyota", "Camry", 4], ["Honda", "Accord", 4], ["Toyota", "Sienna", 6], ["Toyota", "Corolla", 4], ["Kia", "Sportage", 4], ["Lexus", "RX 350", 4], ["Peugeot", "508", 4]];
 const COLOURS = ["Silver", "Black", "Grey", "Blue", "Wine", "White"];
 const BANKS = [["058", "GTBank"], ["044", "Access Bank"], ["057", "Zenith Bank"], ["033", "UBA"]] as const;
-const city = (name: string, state: string): City => ({ id: name.toLowerCase().replace(" ", "-"), name, state });
-const ABUJA = city("Abuja", "FCT");
-const MAKURDI = city("Makurdi", "Benue");
-const LAGOS = city("Lagos", "Lagos");
+const city = (name: string, state: string, lat: number, lng: number): City => ({ id: name.toLowerCase().replace(" ", "-"), name, state, lat, lng });
+export const CITIES = [
+  city("Abuja", "FCT", 9.06, 7.49), city("Lagos", "Lagos", 6.52, 3.38), city("Makurdi", "Benue", 7.73, 8.52), city("Kaduna", "Kaduna", 10.52, 7.44), city("Jos", "Plateau", 9.9, 8.86),
+  city("Ibadan", "Oyo", 7.38, 3.93), city("Benin City", "Edo", 6.34, 5.62), city("Enugu", "Enugu", 6.45, 7.5), city("Kano", "Kano", 12.0, 8.52), city("Port Harcourt", "Rivers", 4.82, 7.03),
+];
+export const cityAt = (id: string) => CITIES.find((c) => c.id === id)!;
+const [ABUJA, LAGOS, MAKURDI] = CITIES as [City, City, City];
 const ROUTES = [
   { from: ABUJA, to: MAKURDI, pickup: "Jabi Motor Park", dropoff: "Wurukum Roundabout", fare: 12000, hours: 5, weight: 6 },
   { from: MAKURDI, to: ABUJA, pickup: "Wurukum Roundabout", dropoff: "Jabi Motor Park", fare: 12000, hours: 5, weight: 5 },
-  { from: ABUJA, to: city("Kaduna", "Kaduna"), pickup: "NNPC Junction, Kubwa", dropoff: "Kawo Bridge", fare: 9000, hours: 3, weight: 5 },
-  { from: LAGOS, to: city("Ibadan", "Oyo"), pickup: "Berger Bus Stop", dropoff: "Challenge", fare: 6500, hours: 2, weight: 4 },
-  { from: ABUJA, to: city("Jos", "Plateau"), pickup: "Nyanya Bridge", dropoff: "Terminus", fare: 11000, hours: 4, weight: 3 },
-  { from: LAGOS, to: city("Benin City", "Edo"), pickup: "Jibowu", dropoff: "Ring Road", fare: 17000, hours: 6, weight: 2 },
-  { from: city("Enugu", "Enugu"), to: ABUJA, pickup: "Holy Ghost Park", dropoff: "Utako", fare: 18500, hours: 7, weight: 2 },
+  { from: ABUJA, to: cityAt("kaduna"), pickup: "NNPC Junction, Kubwa", dropoff: "Kawo Bridge", fare: 9000, hours: 3, weight: 5 },
+  { from: LAGOS, to: cityAt("ibadan"), pickup: "Berger Bus Stop", dropoff: "Challenge", fare: 6500, hours: 2, weight: 4 },
+  { from: ABUJA, to: cityAt("jos"), pickup: "Nyanya Bridge", dropoff: "Terminus", fare: 11000, hours: 4, weight: 3 },
+  { from: LAGOS, to: cityAt("benin-city"), pickup: "Jibowu", dropoff: "Ring Road", fare: 17000, hours: 6, weight: 2 },
+  { from: cityAt("enugu"), to: ABUJA, pickup: "Holy Ghost Park", dropoff: "Utako", fare: 18500, hours: 7, weight: 2 },
 ];
 
 function random(seed: number) {
@@ -136,7 +140,7 @@ export function buildDemoData(now = Date.now()): DemoData {
       emergencyContact: rand() < 0.8 ? { name: `${pick(FIRST)} ${legalName.split(" ")[1]}`, phone: `+23470${int(1, 9)}555${int(1000, 9999)}`, relationship: pick(["Sister", "Brother", "Spouse", "Parent"]) } : null,
       statusReason: suspended ? (REASONS[status] ?? "Repeated no-shows without notice.") : null,
       driver: {
-        status, reason: REASONS[status] ?? null, dateOfBirth: driver ? day(now - int(26, 55) * 365 * DAY) : null,
+        status, reason: REASONS[status] ?? null, identityCheckConsentAt: driver ? iso(submitted) : null, dateOfBirth: driver ? day(now - int(26, 55) * 365 * DAY) : null,
         identityType: driver ? "nin" : null, identityNumberMasked: driver ? `•••••••${int(1000, 9999)}` : null,
         licenceNumber: driver ? `${pick(["ABC", "BEN", "KAD", "LAG"])}${int(10000, 99999)}AA${int(1, 9)}` : null,
         licenceExpiresOn: driver ? day(licenceExpires) : null,
@@ -146,6 +150,7 @@ export function buildDemoData(now = Date.now()): DemoData {
       vehicles,
       bankAccount: status === "approved" ? { bankCode: bank[0], bankName: bank[1], accountNumberMasked: `••••••${int(1000, 9999)}`, accountName: legalName.toUpperCase() } : null,
       counts: { bookings: 0, completedBookings: 0, trips: 0, completedTrips: 0, tickets: 0 },
+      kyc: { status: "not_submitted", reason: null, dateOfBirth: null, identityType: null, identityNumberMasked: null, address: null, submittedAt: null, reviewedAt: null }, wallet: null,
     });
   }
   const publishers = users.filter((u) => u.driverStatus === "approved");
@@ -264,7 +269,7 @@ export function buildDemoData(now = Date.now()): DemoData {
       const reason = bs === "refunded" ? (cancelReason ?? "Passenger's plans changed") : null;
       const booking: AdminBooking = {
         id, reference, status: bs, tripId: trip.id, route, departureAt: trip.departureAt, passenger: person(passenger), driver: person(driver),
-        negotiationId: negotiation?.id ?? null, seats, farePerSeatKobo: fare, fareTotalKobo, feeKobo: settings.feeFixedKobo, totalKobo, refundedKobo: refundKobo,
+        negotiationId: negotiation?.id ?? null, seats, farePerSeatKobo: fare, fareTotalKobo, feeKobo: settings.feeFixedKobo, totalKobo, fromWalletKobo: 0, refundedKobo: refundKobo,
         payBefore: waiting ? iso(createdAt + settings.paymentWindowMinutes * MINUTE) : null, confirmedAt: paid ? iso(paidAt) : null,
         checkedInAt: travelled ? iso(departure) : null, driverCompletedAt: travelled && past ? iso(arrival) : null,
         passengerConfirmedAt: bs === "completed" ? iso(arrival + 20 * MINUTE) : null, completedAt: bs === "completed" ? iso(arrival + 20 * MINUTE) : null,
@@ -297,7 +302,7 @@ export function buildDemoData(now = Date.now()): DemoData {
       payments.push(payment);
       if (paid) ledger.push({ id: `led-${ledger.length}`, type: "payment", amountKobo: totalKobo, bookingId: id, bookingReference: reference, reference: payment.reference, createdAt: iso(paidAt) });
       if (refundKobo) {
-        const refund: Refund = { id: `ref-${9001 + refunds.length}`, paymentId: payment.id, amountKobo: refundKobo, status: "processed", reason: reason!, createdAt: iso(refundedAt - 30 * MINUTE), processedAt: iso(refundedAt) };
+        const refund: Refund = { id: `ref-${9001 + refunds.length}`, paymentId: payment.id, amountKobo: refundKobo, to: "original", status: "processed", reason: reason!, createdAt: iso(refundedAt - 30 * MINUTE), processedAt: iso(refundedAt) };
         refunds.push(refund);
         ledger.push({ id: `led-${ledger.length}`, type: "refund", amountKobo: -refundKobo, bookingId: id, bookingReference: reference, reference: refund.id, createdAt: iso(refundedAt) });
       }

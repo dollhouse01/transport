@@ -40,14 +40,14 @@ export function ActionForm({ action, values = {}, submit, saved, resetOnDone, cl
       <div className="form-foot">
         <button className="button primary" disabled={pending}>{pending ? "Working…" : submit}</button>
         {state.error && <p className="form-error" role="alert">{state.error}</p>}
-        {state.done && !pending && saved && <p className="form-saved" role="status">{saved}</p>}
+        {state.done && !pending && (state.message ?? saved) && <p className="form-saved" role="status">{state.message ?? saved}</p>}
       </div>
     </form>
   );
 }
 
 /** A button that asks for confirmation, and a reason where one is needed, before it acts. */
-export function ConfirmAction({ action, values, button, tone = "plain", title, body, confirm, reason, children }: {
+export function ConfirmAction({ action, values, button, tone = "plain", title, body, confirm, reason, optional, formId, children }: {
   action: Action;
   values: Hidden;
   button: string;
@@ -57,6 +57,10 @@ export function ConfirmAction({ action, values, button, tone = "plain", title, b
   confirm: string;
   /** Label of the reason box; leave out when no reason is needed. */
   reason?: string;
+  /** The reason may be left empty. */
+  optional?: boolean;
+  /** Lets fields elsewhere on the page, such as ticked rows, belong to this form. */
+  formId?: string;
   /** Extra fields shown above the reason. */
   children?: ReactNode;
 }) {
@@ -64,13 +68,18 @@ export function ConfirmAction({ action, values, button, tone = "plain", title, b
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
-    if (state.done) dialog.current?.close();
-  }, [state.done]);
+    // Something still to be read keeps the dialog open.
+    if (!state.done || state.message) return;
+    dialog.current?.close();
+    // Opening it again must not offer to send the same thing twice.
+    dialog.current?.querySelector("form")?.reset();
+  }, [state]);
   return (
     <>
       <button type="button" className={`button ${tone}`} onClick={() => dialog.current?.showModal()}>{button}</button>
       <dialog ref={dialog} aria-labelledby={`${id}-title`}>
         <form
+          id={formId}
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
@@ -84,13 +93,14 @@ export function ConfirmAction({ action, values, button, tone = "plain", title, b
           {reason && (
             <label className="field">
               <span>{reason}</span>
-              <textarea name="reason" rows={3} required maxLength={500} />
+              <textarea name="reason" rows={3} required={!optional} maxLength={500} />
             </label>
           )}
           {state.error && <p className="form-error" role="alert">{state.error}</p>}
+          {state.done && state.message && <p className="form-saved" role="status">{state.message}</p>}
           <div className="dialog-foot">
-            <button type="button" className="button plain" onClick={() => dialog.current?.close()}>Go back</button>
-            <button className={`button ${tone === "danger" ? "danger" : "primary"}`} disabled={pending}>{pending ? "Working…" : confirm}</button>
+            <button type="button" className="button plain" onClick={() => dialog.current?.close()}>{state.done && state.message ? "Close" : "Go back"}</button>
+            {!(state.done && state.message) && <button className={`button ${tone === "danger" ? "danger" : "primary"}`} disabled={pending}>{pending ? "Working…" : confirm}</button>}
           </div>
         </form>
       </dialog>

@@ -23,7 +23,19 @@ export const SETTING_RULES: Record<NumberSetting, SettingRule> = {
   cancelLateRefundPercent: { label: "Late refund", hint: "Share of the fare returned when a passenger cancels later than that.", min: 0, max: 100, unit: "%" },
   noShowGraceMinutes: { label: "No-show grace period", hint: "How long after departure a driver must wait before marking a no-show.", min: 0, max: 240, unit: "minutes" },
   completionTimeoutHours: { label: "Arrival confirmation", hint: "If the passenger says nothing for this long, the journey counts as completed.", min: 1, max: 168, unit: "hours" },
+  refundApprovalAboveKobo: { label: "Refunds needing approval", hint: "A refund an administrator sends above this amount waits for a second administrator.", min: 0, max: 5_000_000, unit: "₦" },
+  walletLimitKobo: { label: "Wallet limit", hint: "The most money a customer may keep in their wallet.", min: 0, max: 5_000_000, unit: "₦" },
+  walletLimitVerifiedKobo: { label: "Wallet limit after KYC", hint: "The same, once the customer's identity is approved.", min: 0, max: 10_000_000, unit: "₦" },
 };
+
+/** These are typed in naira and kept in kobo. */
+export const inNaira = (name: string) => name.endsWith("Kobo");
+export const SETTING_SWITCHES = {
+  cancelFeeRefundable: "Also return the booking fee when a passenger cancels",
+  customerKycRequired: "A customer needs approved KYC before making an offer or booking",
+  autoNinCheck: "Check a NIN with the provider as soon as it is submitted, when the person agreed",
+  walletTopUpsEnabled: "Customers can add money to their wallet",
+} as const;
 
 /** Reads the settings form. Returns the problem instead when a value can't be used. */
 export function readSettings(form: FormData): Settings | string {
@@ -35,9 +47,10 @@ export function readSettings(form: FormData): Settings | string {
     if (!Number.isInteger(value) || value < rule.min || value > rule.max) {
       return `${rule.label} must be a whole number from ${rule.min.toLocaleString("en-NG")} to ${rule.max.toLocaleString("en-NG")}.`;
     }
-    numbers[key] = key === "feeFixedKobo" ? value * 100 : value;
+    numbers[key] = inNaira(key) ? value * 100 : value;
   }
   const feeType = form.get("feeType");
   if (feeType !== "fixed" && feeType !== "percent") return "Choose a fee type.";
-  return { ...numbers, feeType, cancelFeeRefundable: form.has("cancelFeeRefundable") };
+  const switches = Object.fromEntries(Object.keys(SETTING_SWITCHES).map((k) => [k, form.has(k)])) as Record<keyof typeof SETTING_SWITCHES, boolean>;
+  return { ...numbers, feeType, ...switches };
 }

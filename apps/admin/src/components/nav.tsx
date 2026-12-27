@@ -7,8 +7,8 @@ import { Fragment } from "react";
 export interface NavLink {
   href: string;
   label: string;
-  /** Starts a new group. */
-  group?: boolean;
+  /** Heading of the group that starts here. */
+  group?: string;
 }
 
 export function Nav({ links }: { links: NavLink[] }) {
@@ -17,7 +17,7 @@ export function Nav({ links }: { links: NavLink[] }) {
     <nav aria-label="Main">
       {links.map(({ href, label, group }) => (
         <Fragment key={href}>
-          {group && <hr />}
+          {group && <h2>{group}</h2>}
           <Link href={href} aria-current={(href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`)) ? "page" : undefined}>{label}</Link>
         </Fragment>
       ))}

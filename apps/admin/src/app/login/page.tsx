@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { signIn } from "@/app/actions";
 import { ActionForm } from "@/components/forms";
+import { SignInForm } from "@/components/sign-in";
 import { demoAdmins } from "@/lib/api/demo/seed";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { dataSource } from "@/lib/session";
@@ -33,10 +34,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           {kind === "api" && (
             <>
               <p className="intro">For InterRide staff. Passengers and drivers use the mobile app.</p>
-              <ActionForm action={signIn} submit="Sign in">
-                <label className="field"><span>Email</span><input name="email" type="email" autoComplete="username" required /></label>
-                <label className="field"><span>Password</span><input name="password" type="password" autoComplete="current-password" required /></label>
-              </ActionForm>
+              <SignInForm />
             </>
           )}
         </section>

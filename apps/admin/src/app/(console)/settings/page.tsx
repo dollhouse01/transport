@@ -3,14 +3,14 @@ import { saveSettings } from "@/app/actions";
 import { ActionForm } from "@/components/forms";
 import { PageHead, Section } from "@/components/ui";
 import { requireSession } from "@/lib/session";
-import { SETTING_RULES, type NumberSetting } from "@/lib/settings-rules";
+import { inNaira, SETTING_RULES, SETTING_SWITCHES, type NumberSetting } from "@/lib/settings-rules";
 import type { Settings } from "@/lib/api/interride-api";
 
 export const metadata: Metadata = { title: "Settings" };
 
 function NumberField({ name, settings }: { name: NumberSetting; settings: Settings }) {
   const rule = SETTING_RULES[name];
-  const value = name === "feeFixedKobo" ? settings[name] / 100 : settings[name];
+  const value = inNaira(name) ? settings[name] / 100 : settings[name];
   const input = <input name={name} type="number" step={1} min={rule.min} max={rule.max} required defaultValue={value} />;
   return (
     <label className="field">
@@ -25,6 +25,7 @@ export default async function SettingsPage() {
   const { api, can } = await requireSession();
   const settings = await api.settings();
   const field = (name: NumberSetting) => <NumberField key={name} name={name} settings={settings} />;
+  const box = (name: keyof typeof SETTING_SWITCHES) => <label className="check"><input type="checkbox" name={name} defaultChecked={settings[name]} /> {SETTING_SWITCHES[name]}</label>;
   const groups = (
     <div className="stack">
       <Section title="Booking fee">
@@ -37,10 +38,20 @@ export default async function SettingsPage() {
       </Section>
       <Section title="Negotiation"><div className="settings">{(["minOfferPercent", "maxCounterOffers", "offerExpiryMinutes", "maxNegotiationsPerTrip"] as const).map(field)}</div></Section>
       <Section title="Payment and cancellation">
-        <div className="settings">{(["paymentWindowMinutes", "cancelFullRefundHoursBefore", "cancelLateRefundPercent"] as const).map(field)}</div>
-        <label className="check"><input type="checkbox" name="cancelFeeRefundable" defaultChecked={settings.cancelFeeRefundable} /> Also return the booking fee when a passenger cancels</label>
+        <div className="settings">{(["paymentWindowMinutes", "cancelFullRefundHoursBefore", "cancelLateRefundPercent", "refundApprovalAboveKobo"] as const).map(field)}</div>
+        {box("cancelFeeRefundable")}
       </Section>
       <Section title="Journey"><div className="settings">{(["noShowGraceMinutes", "completionTimeoutHours"] as const).map(field)}</div></Section>
+      <Section title="Identity checks">
+        {box("customerKycRequired")}
+        {box("autoNinCheck")}
+        <small>The provider may charge for each check.</small>
+      </Section>
+      <Section title="Wallets">
+        <p className="notice">Holding customers&apos; money may need a licence, or a licensed partner. Turn top-ups on only once that is settled.</p>
+        {box("walletTopUpsEnabled")}
+        <div className="settings">{(["walletLimitKobo", "walletLimitVerifiedKobo"] as const).map(field)}</div>
+      </Section>
     </div>
   );
   return (

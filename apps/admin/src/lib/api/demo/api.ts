@@ -1,35 +1,39 @@
 import type {
-  Admin, AdminBooking, AdminOverview, AdminTicket, BookingStatus, Page, TripStatus, VerificationDecisionRequest, VerificationStatus,
+  Admin, AdminBooking, AdminOverview, AdminTicket, Approval, BookingStatus, ChangedRecord, ChangeEntry, TripStatus, VerificationDecisionRequest, VerificationStatus,
 } from "../interride-api";
-import { ApiFailure, type AdminApi, type ListQuery } from "../contract";
+import { ApiFailure, type AdminApi } from "../contract";
+import { matches, paginate, within } from "./helpers";
+import { insightApi } from "./insight";
+import { operationsApi, type Tools } from "./operations";
+import { buildOperations, enter, walletOf, type OperationsData } from "./operations-seed";
 import { can, type Permission } from "@/lib/permissions";
 import { BOOKING_STATUSES, TRIP_STATUSES } from "@/lib/statuses";
 import { buildDemoData, person, type DemoData } from "./seed";
 
 const DAY = 86_400_000;
-const store = globalThis as typeof globalThis & { interrideDemo?: DemoData };
-const sharedData = () => (store.interrideDemo ??= buildDemoData());
+export type DemoStore = DemoData & { ops: OperationsData };
+
+export function buildDemoStore(): DemoStore {
+  const base = buildDemoData();
+  return { ...base, ops: buildOperations(base) };
+}
+const store = globalThis as typeof globalThis & { interrideDemo?: DemoStore };
+const sharedData = () => (store.interrideDemo ??= buildDemoStore());
+/** The sample administrator with this id, while their access is on. */
+export const demoAdmin = (id: string) => sharedData().admins.find((a) => a.id === id && a.active);
 
 /** The payment was verified, whatever happened to the booking afterwards. */
-const PAID: ReadonlySet<BookingStatus> = new Set(["confirmed", "checked_in", "in_progress", "completed", "refund_pending", "refunded", "disputed", "no_show"]);
+export const PAID: ReadonlySet<BookingStatus> = new Set(["confirmed", "checked_in", "in_progress", "completed", "refund_pending", "refunded", "disputed", "no_show"]);
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const tally = <K extends string>(keys: K[], rows: { status: K }[]) =>
   Object.fromEntries(keys.map((k) => [k, rows.filter((r) => r.status === k).length])) as Record<K, number>;
 const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
 
-function paginate<T>(items: T[], { page = 1, pageSize = 20 }: ListQuery): Page<T> {
-  return { items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize };
-}
-
-function matches(query: ListQuery, status: string, ...fields: (string | null | undefined)[]) {
-  if (query.status && query.status !== status) return false;
-  const q = query.q?.trim().toLowerCase();
-  return !q || fields.some((f) => f?.toLowerCase().includes(q));
-}
+type CoreApi = Omit<AdminApi, keyof ReturnType<typeof operationsApi> | keyof ReturnType<typeof insightApi>>;
 
 /** The admin API on sample data. It refuses what the contract says the platform refuses. */
-export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
+export function demoApi(admin: Admin, db: DemoStore = sharedData()): AdminApi {
   const need = (permission: Permission) => {
     if (!can(admin.role, permission)) throw new ApiFailure("Your role does not allow this.", 403);
   };
@@ -50,7 +54,6 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     booking.status = status;
     db.history.get(booking.id)!.push({ status, actor: "admin", note, createdAt: stamp() });
   };
-  const within = (from: string, to: string) => (at: string) => at.slice(0, 10) >= from && at.slice(0, 10) <= to;
 
   const decide = (record: { status: VerificationStatus; reason: string | null }, request: VerificationDecisionRequest, expiries: (string | null)[]) => {
     if (request.decision === "approve") {
@@ -62,15 +65,17 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
   };
 
   /** Sends money back and keeps the booking, payment, settlement and ledger in step. */
-  const refund = (booking: AdminBooking, amountKobo: number, reason: string) => {
+  const refund = (booking: AdminBooking, amountKobo: number, reason: string, to: "original" | "wallet" = "original") => {
     const payment = db.payments.find((p) => p.bookingId === booking.id && p.status === "successful");
     if (!payment) throw new ApiFailure("There is no successful payment to refund.");
     const left = payment.amountKobo - payment.refundedKobo;
     if (!Number.isInteger(amountKobo) || amountKobo <= 0 || amountKobo > left) throw new ApiFailure("The amount must be more than zero and at most what is left of the payment.", 400);
     const at = stamp();
     const id = `ref-${9001 + db.refunds.length}`;
-    db.refunds.unshift({ id, paymentId: payment.id, amountKobo, status: "processed", reason, createdAt: at, processedAt: at });
-    db.ledger.unshift({ id: crypto.randomUUID(), type: "refund", amountKobo: -amountKobo, bookingId: booking.id, bookingReference: booking.reference, reference: id, createdAt: at });
+    db.refunds.unshift({ id, paymentId: payment.id, amountKobo, to, status: "processed", reason, createdAt: at, processedAt: at });
+    // Money kept in the wallet has not left InterRide, so it is not in the ledger.
+    if (to === "original") db.ledger.unshift({ id: crypto.randomUUID(), type: "refund", amountKobo: -amountKobo, bookingId: booking.id, bookingReference: booking.reference, reference: id, createdAt: at });
+    else enter(db.ops, walletOf(db, booking.passenger).id, { type: "refund", bucket: "balance", amountKobo, note: reason, expiresOn: null, bookingId: booking.id });
     payment.refundedKobo += amountKobo;
     booking.refundedKobo += amountKobo;
     if (payment.refundedKobo === payment.amountKobo) payment.status = "refunded";
@@ -80,10 +85,17 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
       if (!settlement.amountKobo) settlement.status = "cancelled";
     }
   };
+  /** Field by field, for the change log. */
+  const track = (kind: ChangeEntry["kind"], recordType: ChangedRecord, recordId: string, before: object, after: object) => {
+    const old = before as Record<string, unknown>;
+    const changes = kind !== "updated" ? [] : Object.entries(after).filter(([k, v]) => JSON.stringify(old[k]) !== JSON.stringify(v)).map(([field, v]) => ({ field, before: old[field] ?? null, after: v }));
+    if (changes.length || kind !== "updated") db.ops.changes.unshift({ id: crypto.randomUUID(), actor: { type: "admin", id: admin.id, name: admin.name }, recordType, recordId, kind, changes, createdAt: stamp() });
+  };
   const ticketsOrder: Record<AdminTicket["priority"], number> = { urgent: 0, high: 1, normal: 2 };
+  const waitingFor = (paymentId: string) => db.ops.approvals.find((a) => a.type === "refund" && a.targetId === paymentId && a.status === "waiting") ?? null;
   const closed = (t: AdminTicket) => (t.status === "resolved" || t.status === "closed" ? 1 : 0);
 
-  return {
+  const core: CoreApi = {
     async overview() {
       const paid = db.payments.filter((p) => p.status === "successful" || p.status === "refunded" || p.status === "refund_pending");
       const open = db.tickets.filter((t) => !closed(t));
@@ -102,6 +114,11 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
           disputedBookings: db.bookings.filter((b) => b.status === "disputed").length,
           settlementsReady: db.settlements.filter((s) => s.status === "ready").length,
           refundsNeedingReview: db.refunds.filter((r) => r.status === "needs_review").length,
+          kycToReview: db.ops.kyc.filter((k) => k.subjectType === "customer" && k.status === "pending").length,
+          companiesToReview: db.ops.companies.filter((c) => c.status === "pending").length,
+          approvalsWaiting: db.ops.approvals.filter((a) => a.status === "waiting").length,
+          openChargebacks: db.ops.chargebacks.filter((c) => c.status === "needs_response").length,
+          openRiskFlags: db.ops.risk.filter((r) => r.status === "open").length,
         },
       } satisfies AdminOverview;
     },
@@ -164,28 +181,35 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
         matches(query, u.status, u.legalName, u.phone, u.email, ...u.vehicles.map((v) => v.plateNumber))), query);
     },
     async user(id) {
-      return db.users.find((u) => u.id === id) ?? null;
+      const user = db.users.find((u) => u.id === id);
+      const w = db.ops.wallets.find((x) => x.owner.id === id);
+      return user ? { ...user, wallet: w ? { id: w.id, balanceKobo: w.balanceKobo, creditKobo: w.creditKobo, status: w.status } : null } : null;
     },
     async suspendUser(id, reason) {
       need("users.write");
       const user = find(db.users, id);
-      user.statusReason = reasonNeeded(reason);
-      user.status = "suspended";
-      log("user.suspend", "user", id, { name: user.legalName, reason: user.statusReason });
+      const why = reasonNeeded(reason);
+      track("updated", "user", id, user, { status: "suspended", statusReason: why });
+      Object.assign(user, { status: "suspended", statusReason: why });
+      log("user.suspend", "user", id, { name: user.legalName, reason: why });
     },
     async reactivateUser(id) {
       need("users.write");
       const user = find(db.users, id);
-      user.status = "active";
-      user.statusReason = null;
+      track("updated", "user", id, user, { status: "active", statusReason: null });
+      Object.assign(user, { status: "active", statusReason: null });
       log("user.reactivate", "user", id, { name: user.legalName });
     },
     async decideDriver(id, request) {
       need("verification.write");
       const user = find(db.users, id);
+      const before = { ...user.driver };
       decide(user.driver, request, [user.driver.licenceExpiresOn]);
+      track("updated", "driver", id, before, { status: user.driver.status, reason: user.driver.reason });
       user.driverStatus = user.driver.status;
       user.driver.reviewedAt = stamp();
+      const kyc = db.ops.kyc.find((k) => k.subjectId === id);
+      if (kyc) Object.assign(kyc, { status: user.driver.status, reason: user.driver.reason });
       log(`driver.${request.decision}`, "user", id, { name: user.legalName, ...(user.driver.reason && { reason: user.driver.reason }) });
     },
     async vehicles(query) {
@@ -193,10 +217,17 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
       return paginate(db.users.flatMap((u) => u.vehicles.map((v) => ({ ...v, owner: person(u) })))
         .filter((v) => matches(query, v.status, v.plateNumber, v.make, v.model, v.owner.legalName)), query);
     },
+    async vehicle(id) {
+      need("verification.read");
+      const owner = db.users.find((u) => u.vehicles.some((v) => v.id === id));
+      return owner ? { ...find(owner.vehicles, id), owner: person(owner) } : null;
+    },
     async decideVehicle(id, request) {
       need("verification.write");
       const vehicle = find(db.users.flatMap((u) => u.vehicles), id);
+      const before = { ...vehicle };
       decide(vehicle, request, vehicle.documents.map((d) => d.expiresOn));
+      track("updated", "vehicle", id, before, { status: vehicle.status, reason: vehicle.reason });
       log(`vehicle.${request.decision}`, "vehicle", id, { plate: vehicle.plateNumber, ...(vehicle.reason && { reason: vehicle.reason }) });
     },
     async file(id) {
@@ -209,7 +240,8 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     },
 
     async trips(query) {
-      return paginate(db.trips.filter((t) => (!query.driverId || t.driver.id === query.driverId) &&
+      const inside = within(query.from, query.to);
+      return paginate(db.trips.filter((t) => (!query.driverId || t.driver.id === query.driverId) && inside(t.departureAt) &&
         matches(query, t.status, `${t.origin.name} to ${t.destination.name}`, t.driver.legalName, t.vehicle.plateNumber)), query);
     },
     async trip(id) {
@@ -282,7 +314,7 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     async payment(id) {
       need("payments.read");
       const payment = db.payments.find((p) => p.id === id);
-      return payment ? { ...payment, refunds: db.refunds.filter((r) => r.paymentId === id) } : null;
+      return payment ? { ...payment, refunds: db.refunds.filter((r) => r.paymentId === id), waitingApproval: waitingFor(id) } : null;
     },
     async refundPayment(id, request) {
       need("payments.write");
@@ -291,9 +323,21 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
       if (settlement?.status === "paid" || settlement?.status === "processing") throw new ApiFailure("The driver has already been paid for this booking.");
       const reason = reasonNeeded(request.reason);
       const amount = request.amountKobo ?? payment.amountKobo - payment.refundedKobo;
-      const booking = find(db.bookings, payment.bookingId);
-      refund(booking, amount, reason);
-      if (payment.status === "refunded") move(booking, "refunded", reason);
+      if (amount > payment.amountKobo - payment.refundedKobo) throw new ApiFailure("The amount must be at most what is left of the payment.", 400);
+      if (waitingFor(id)) throw new ApiFailure("A refund of this payment is already waiting for approval.");
+      const send = () => {
+        const booking = find(db.bookings, payment.bookingId);
+        refund(booking, amount, reason, request.to);
+        if (payment.status === "refunded") move(booking, "refunded", reason);
+      };
+      if (amount > db.settings.refundApprovalAboveKobo) {
+        const approval: Approval = {
+          id: crypto.randomUUID(), type: "refund", summary: `Refund of ${payment.bookingReference} to ${payment.passenger.legalName}`, amountKobo: amount, targetType: "payment", targetId: id, reason,
+          status: "waiting", requestedBy: { id: admin.id, name: admin.name }, decidedBy: null, decisionNote: null, createdAt: stamp(), decidedAt: null,
+        };
+        db.ops.approvals.unshift(approval);
+        db.ops.pending.set(approval.id, send);
+      } else send();
       log("payment.refund", "payment", id, { reference: payment.reference, amountKobo: amount, reason });
     },
     async refunds(query) {
@@ -346,15 +390,20 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     },
     async ledger(query) {
       need("payments.read");
-      const inside = within(query.from ?? "0000", query.to ?? "9999");
-      return paginate(db.ledger.filter((l) => inside(l.createdAt) && matches({ q: query.q }, "", l.reference, l.bookingReference)), query);
+      const inside = within(query.from, query.to);
+      return paginate(db.ledger.filter((l) => inside(l.createdAt) && (!query.bookingId || l.bookingId === query.bookingId) && matches({ q: query.q }, "", l.reference, l.bookingReference)), query);
     },
     async reconciliation(from, to) {
       need("payments.read");
       const inside = within(from, to);
       const total = (type: string) => sum(db.ledger.filter((l) => l.type === type && inside(l.createdAt)).map((l) => l.amountKobo));
       const [paymentsKobo, refundsKobo, payoutsKobo] = [total("payment"), -total("refund"), -total("payout")];
-      return { from, to, paymentsKobo, refundsKobo, payoutsKobo, balanceKobo: paymentsKobo - refundsKobo - payoutsKobo, differences: [] };
+      const chargebacksKobo = -total("chargeback");
+      const held = (key: "balanceKobo" | "creditKobo") => sum(db.ops.wallets.map((w) => w[key]));
+      return {
+        from, to, paymentsKobo, refundsKobo, payoutsKobo, topUpsKobo: total("top_up"), chargebacksKobo, balanceKobo: paymentsKobo - refundsKobo - payoutsKobo - chargebacksKobo,
+        walletBalanceKobo: held("balanceKobo"), walletCreditKobo: held("creditKobo"), walletDifferences: [], differences: [],
+      };
     },
 
     async tickets(query) {
@@ -395,11 +444,13 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     async saveSettings(next) {
       need("settings.write");
       log("settings.update", "settings", null, { from: db.settings, to: { ...db.settings, ...next } });
+      track("updated", "settings", "settings", db.settings, next);
       db.settings = { ...db.settings, ...next };
     },
     async audit(query) {
       need("audit");
-      return paginate(db.audit.filter((a) => matches({ q: query.q }, "", a.action, a.admin?.name, a.targetId, JSON.stringify(a.detail))), query);
+      const inside = within(query.from, query.to);
+      return paginate(db.audit.filter((a) => (!query.adminId || a.admin?.id === query.adminId) && (!query.targetId || a.targetId === query.targetId) && inside(a.createdAt) && matches({ q: query.q }, "", a.action, a.admin?.name, a.targetId, JSON.stringify(a.detail))), query);
     },
     async admins(query) {
       need("admins");
@@ -408,15 +459,20 @@ export function demoApi(admin: Admin, db: DemoData = sharedData()): AdminApi {
     async createAdmin(request) {
       need("admins");
       if (db.admins.some((a) => a.email === request.email)) throw new ApiFailure("An administrator already uses this email.");
-      const row: Admin = { id: crypto.randomUUID(), name: request.name, email: request.email, role: request.role, active: true, lastLoginAt: null, createdAt: stamp() };
+      const row: Admin = { id: crypto.randomUUID(), name: request.name, email: request.email, role: request.role, active: true, twoStep: false, lastLoginAt: null, createdAt: stamp() };
       db.admins.push(row);
       log("admin.create", "admin", row.id, { email: row.email, role: row.role });
     },
-    async updateAdmin(id, { password, ...request }) {
+    async updateAdmin(id, { password, resetTwoStep, ...request }) {
       need("admins");
       if (id === admin.id && (request.active === false || (request.role && request.role !== admin.role))) throw new ApiFailure("You can't remove your own access.");
-      Object.assign(find(db.admins, id), request);
-      log("admin.update", "admin", id, { ...request, ...(password && { password: "changed" }) });
+      const row = find(db.admins, id);
+      const next = { ...request, ...(resetTwoStep && { twoStep: false }) };
+      track("updated", "admin", id, row, next);
+      Object.assign(row, next);
+      log("admin.update", "admin", id, { name: row.name, ...next, ...(password && { password: "changed" }) });
     },
   };
+  const tools: Tools = { admin, db, need, reasonNeeded, find, stamp, log, track, decide };
+  return { ...core, ...operationsApi({ ...tools, core }), ...insightApi(tools) };
 }

@@ -33,9 +33,12 @@ export const count = (n: number, one: string, many = `${one}s`) => `${formatNumb
 
 export const formatPercent = (value: number | null) => (value === null ? "–" : `${formatNumber(value)}%`);
 
+const SPECIAL: Record<string, string> = { sos: "SOS", nin: "NIN", cac: "CAC registration", cac_certificate: "CAC certificate", customer_kyc: "Customer KYC", face_match: "Selfie and ID photo" };
+
 /** Turns a status such as "under_review" into "Under review". */
 export function label(status: string) {
-  if (status === "sos") return "SOS";
+  const special = SPECIAL[status];
+  if (special) return special;
   const text = status.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -45,3 +48,10 @@ export function lastDays(days: number, now = Date.now()) {
   const local = (ms: number) => new Date(ms + 60 * 60_000).toISOString().slice(0, 10);
   return { from: local(now - (days - 1) * 86_400_000), to: local(now) };
 }
+
+/** Today's date in Nigeria. */
+export const today = (now = Date.now()) => lastDays(1, now).to;
+export const isDate = (value: string | undefined): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+/** 330 → "5 h 30 min" */
+export const formatDuration = (minutes: number) => [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 > 0 && `${minutes % 60} min`].filter(Boolean).join(" ") || "0 min";
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
