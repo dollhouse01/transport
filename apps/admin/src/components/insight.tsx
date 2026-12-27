@@ -91,7 +91,7 @@ export function Retention({ rows }: { rows: AdvancedAnalytics["retention"] }) {
 }
 
 const HEADLINES: Record<AdvancedAnalytics["headline"][number]["name"], string> = {
-  new_customers: "New accounts", active_customers: "Customers who paid", active_drivers: "Drivers who drove", paid_bookings: "Paid bookings", collected: "Collected", fees: "Booking fees",
+  new_customers: "New accounts", active_customers: "Customers who paid", active_drivers: "Drivers who drove", paid_bookings: "Paid bookings", collected: "Collected, after refunds", fees: "Booking fees",
 };
 export const headlineRows = (list: AdvancedAnalytics["headline"]) =>
   list.map(({ name, value, previous }): [string, string, string] => {

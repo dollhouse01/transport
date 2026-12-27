@@ -55,7 +55,7 @@ async function Summary({ session: { api }, searchParams }: TabProps) {
       <section className="card">
         <RangeForm from={from} to={to} />
         <Figures rows={[
-          ["Collected", formatNaira(s.collectedKobo), "From cards and banks"], ["Refunded", formatNaira(s.refundedKobo)], ["Paid to drivers", formatNaira(s.paidOutKobo)], ["Booking fees", formatNaira(s.feesKobo), "Kept by InterRide"],
+          ["Collected", formatNaira(s.collectedKobo), "From cards and banks, before refunds"], ["Refunded", formatNaira(s.refundedKobo)], ["Paid to drivers", formatNaira(s.paidOutKobo)], ["Booking fees", formatNaira(s.feesKobo), "Kept by InterRide"],
           ["Payments that worked", formatPercent(s.successPercent), `${formatNumber(s.successful)} of ${formatNumber(s.attempts)} tries`],
           ["Paid from wallets", formatNaira(s.walletBalanceSpentKobo + s.walletCreditSpentKobo), `${formatNaira(s.walletCreditSpentKobo)} of it was credit`], ["Wallet top-ups", formatNaira(s.topUpsKobo)],
         ]} />

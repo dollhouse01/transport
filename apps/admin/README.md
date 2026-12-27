@@ -29,6 +29,13 @@ To use the real API, create `.env.local`:
 INTERRIDE_API_URL=http://localhost:4000/v1
 ```
 
+On a server, also set these two, or every administrator shares one sign-in limit and one address in the audit log:
+
+```
+WEB_SERVER_KEY=   # the same value as in the API, at least 32 characters
+TRUST_PROXY=1     # how many proxies (load balancer, nginx) stand in front of the console
+```
+
 | Command | What it does |
 |---|---|
 | `npm test` | Unit tests |

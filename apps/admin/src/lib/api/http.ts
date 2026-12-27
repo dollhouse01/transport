@@ -6,9 +6,11 @@ export class SignedOut extends Error {}
 
 const TIMEOUT_MS = 15_000;
 
+/** Headers that say whose call this is (`callerHeaders`). */
+type Caller = Record<string, string>;
 type Query = Record<string, string | number | boolean | undefined>;
 
-async function send(base: string, token: string | null, method: string, path: string, options: { query?: Query; body?: unknown } = {}) {
+async function send(base: string, token: string | null, method: string, path: string, options: { query?: Query; body?: unknown; caller?: Caller } = {}) {
   const url = new URL(base + path);
   for (const [k, v] of Object.entries(options.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   let response: Response;
@@ -18,6 +20,7 @@ async function send(base: string, token: string | null, method: string, path: st
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
+        ...options.caller,
         ...(token && { authorization: `Bearer ${token}` }),
         // A form names its own type, with the boundary between its parts.
         ...(options.body !== undefined && !(options.body instanceof FormData) && { "content-type": "application/json" }),
@@ -36,21 +39,21 @@ async function send(base: string, token: string | null, method: string, path: st
   throw new ApiFailure(fields.length ? `${message} ${fields.join(" ")}` : message, response.status, refusal?.error?.code);
 }
 
-export async function login(base: string, request: T.AdminLoginRequest): Promise<T.AdminSession> {
-  return (await send(base, null, "POST", "/admin/auth/login", { body: request })).json();
+export async function login(base: string, request: T.AdminLoginRequest, caller?: Caller): Promise<T.AdminSession> {
+  return (await send(base, null, "POST", "/admin/auth/login", { body: request, caller })).json();
 }
 
-export async function me(base: string, token: string): Promise<T.Admin> {
-  return (await send(base, token, "GET", "/admin/me")).json();
+export async function me(base: string, token: string, caller?: Caller): Promise<T.Admin> {
+  return (await send(base, token, "GET", "/admin/me", { caller })).json();
 }
 
-export function httpApi(base: string, token: string): AdminApi {
+export function httpApi(base: string, token: string, caller?: Caller): AdminApi {
   const read = async <R>(path: string, query?: object): Promise<R> =>
-    (await send(base, token, "GET", `/admin${path}`, { query: query as Query })).json();
+    (await send(base, token, "GET", `/admin${path}`, { query: query as Query, caller })).json();
   const change = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) => {
-    await send(base, token, method, `/admin${path}`, { body });
+    await send(base, token, method, `/admin${path}`, { body, caller });
   };
-  const ask = async <R>(path: string, body?: unknown): Promise<R> => (await send(base, token, "POST", `/admin${path}`, { body })).json();
+  const ask = async <R>(path: string, body?: unknown): Promise<R> => (await send(base, token, "POST", `/admin${path}`, { body, caller })).json();
   const create = async (path: string, body: unknown) => (await ask<{ id: string }>(path, body)).id;
   const readOne = async <R>(path: string, id: string): Promise<R | null> => {
     try {
@@ -68,7 +71,7 @@ export function httpApi(base: string, token: string): AdminApi {
     analytics: (from, to) => read("/analytics", { from, to }),
     advancedAnalytics: (from, to) => read("/analytics/advanced", { from, to }),
     search: (q) => read("/search", { q }),
-    exportList: (list, query) => send(base, token, "GET", `/admin${at("/exports", list)}`, { query }),
+    exportList: (list, query) => send(base, token, "GET", `/admin${at("/exports", list)}`, { query, caller }),
     customers: (query) => read("/customers", query),
     drivers: (query) => read("/drivers", query),
     users: (query) => read("/users", query),
@@ -81,7 +84,7 @@ export function httpApi(base: string, token: string): AdminApi {
     vehicles: (query) => read("/vehicles", query),
     vehicle: (id) => readOne("/vehicles", id),
     decideVehicle: (id, request) => change("POST", at("/vehicles", id, "/decision"), request),
-    file: (id) => send(base, token, "GET", `/admin${at("/files", id)}`),
+    file: (id) => send(base, token, "GET", `/admin${at("/files", id)}`, { caller }),
     uploadFile: (file) => {
       const form = new FormData();
       form.set("file", file);
@@ -154,7 +157,7 @@ export function httpApi(base: string, token: string): AdminApi {
     createSchedule: (request) => change("POST", "/schedules", request),
     updateSchedule: (id, request) => change("PATCH", at("/schedules", id), request),
     deleteSchedule: (id) => change("DELETE", at("/schedules", id)),
-    cities: async () => ((await (await send(base, null, "GET", "/config")).json()) as T.PublicConfig).cities,
+    cities: async () => ((await (await send(base, null, "GET", "/config", { caller })).json()) as T.PublicConfig).cities,
     wallets: (query) => read("/wallets", query),
     walletsSummary: () => read("/wallets/summary"),
     wallet: (id) => readOne("/wallets", id),

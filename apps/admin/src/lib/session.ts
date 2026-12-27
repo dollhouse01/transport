@@ -1,11 +1,12 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { AdminApi } from "@/lib/api/contract";
 import { demoAdmin, demoApi } from "@/lib/api/demo/api";
 import { httpApi, me, SignedOut } from "@/lib/api/http";
 import type { Admin } from "@/lib/api/interride-api";
+import { callerHeaders } from "@/lib/caller";
 import { can, type Permission } from "@/lib/permissions";
 
 const COOKIE = "interride_admin";
@@ -36,13 +37,14 @@ export const requireSession = cache(async (): Promise<Session> => {
     if (!admin) redirect("/login");
     api = demoApi(admin);
   } else {
+    const caller = callerHeaders(await headers());
     try {
-      admin = await me(source.url, token);
+      admin = await me(source.url, token, caller);
     } catch (error) {
       if (error instanceof SignedOut) redirect("/login?expired=1");
       throw error;
     }
-    api = httpApi(source.url, token);
+    api = httpApi(source.url, token, caller);
   }
   const { role } = admin;
   return { admin, api, demo: source.kind === "demo", can: (p) => can(role, p) };

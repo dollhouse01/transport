@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ApiFailure, type AdminApi } from "@/lib/api/contract";
 import { demoAdmin } from "@/lib/api/demo/api";
 import { login, SignedOut } from "@/lib/api/http";
 import type { AdminRole, CompanyRequest, TerminalRequest, VerificationDecisionRequest } from "@/lib/api/interride-api";
+import { callerHeaders } from "@/lib/caller";
 import { formatNumber, isDate, label, parseNaira, today } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { qrPath } from "@/lib/qr";
@@ -328,7 +330,7 @@ export async function signIn(_: SignInState, form: FormData): Promise<SignInStat
     await startSession(admin.id, new Date(Date.now() + 8 * 60 * 60 * 1000));
   } else {
     try {
-      const session = await login(source.url, { email: text(form, "email"), password: String(form.get("password") ?? ""), ...(code(form) && { code: code(form) }) });
+      const session = await login(source.url, { email: text(form, "email"), password: String(form.get("password") ?? ""), ...(code(form) && { code: code(form) }) }, callerHeaders(await headers()));
       await startSession(session.accessToken, new Date(session.accessTokenExpiresAt));
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;

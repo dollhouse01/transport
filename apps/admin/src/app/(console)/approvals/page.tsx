@@ -28,7 +28,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Se
           { head: "", num: true, cell: (a) => a.status === "waiting" && can("payments.write") && (
             <div className="row-actions">
               {a.requestedBy.id === admin.id ? <small>You asked for this. Someone else has to approve it.</small> : (
-                <ConfirmAction action={approve} values={{ id: a.id }} button="Approve" tone="primary" title="Approve this request?" body={`${a.summary}: ${formatNaira(a.amountKobo)}. It happens at once and can't be undone.`} confirm="Approve">
+                <ConfirmAction action={approve} values={{ id: a.id }} button="Approve" tone="primary" title="Approve this request?" body={`${a.summary}: ${formatNaira(a.amountKobo)}. It can't be undone.`} confirm="Approve">
                   <label className="field"><span>Note, if you want</span><input name="note" maxLength={300} /></label>
                 </ConfirmAction>
               )}
