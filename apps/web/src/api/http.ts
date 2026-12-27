@@ -174,6 +174,13 @@ export class HttpApi implements InterRideApi {
   createTicket = (b: C.CreateTicketRequest) => this.post<C.Ticket>('/support/tickets', b);
   tickets = () => this.get<C.Page<C.Ticket>>('/support/tickets', { pageSize: 50 });
 
+  startLiveness = () => this.post<C.LivenessCheck>('/liveness-checks', { faceCheckConsent: true } satisfies C.StartLivenessRequest);
+  sendLiveness = (id: C.Id, photos: Blob[]) => {
+    const form = new FormData();
+    photos.forEach((p, i) => form.append('photos', p, `${i + 1}.jpg`));
+    return this.call<C.LivenessCheck>('POST', `/liveness-checks/${id}/photos`, form);
+  };
+  liveness = (id: C.Id) => this.get<C.LivenessCheck>(`/liveness-checks/${id}`);
   kyc = () => this.get<C.CustomerKyc>('/kyc');
   submitKyc = (b: C.SubmitKycRequest) => this.post<C.CustomerKyc>('/kyc', b);
   wallet = () => this.get<C.MyWallet>('/wallet', { pageSize: 50 });

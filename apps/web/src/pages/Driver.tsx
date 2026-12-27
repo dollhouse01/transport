@@ -7,7 +7,7 @@ import { settlementLook, verificationLook } from '@/lib/status';
 import { api, live, useMe } from '@/state/session';
 import { useAction } from '@/state/useAction';
 import { Button, ButtonLink, Card, Chip, Dialog, Field, Loaded, Notice, Problem, Select, Stepper, Tick, useTitle } from '@/ui/kit';
-import { carLabel, DemoControl, FileField, UnlessLiveSelfie } from '@/ui/parts';
+import { carLabel, DemoControl, FileField, SelfieField, UnlessInApp } from '@/ui/parts';
 
 export const useVerification = (on = true) => useQuery({ queryKey: ['driver'], queryFn: api.driverVerification, enabled: on, ...live(30000) });
 export const useVehicles = (on = true) => useQuery({ queryKey: ['vehicles'], queryFn: api.vehicles, enabled: on, ...live(30000) });
@@ -27,7 +27,7 @@ export function DriverPage() {
         {x.reason ? <Notice tone="bad" title="What our team said">{x.reason}</Notice> : null}
         {x.status === 'pending' ? <p>We’re checking your documents. You’ll get a notification.</p> : null}
         {x.status === 'approved' ? <p>ID {x.identityNumberMasked}. Licence runs out on {x.licenceExpiresOn?.split('-').reverse().join('/')}.</p> : null}
-        {['not_submitted', 'needs_update', 'rejected', 'expired'].includes(x.status) || again ? <UnlessLiveSelfie><VerifyForm done={() => setAgain(false)} /></UnlessLiveSelfie> : x.status === 'approved' ? <Button kind="text" onClick={() => setAgain(true)}>Send new documents</Button> : null}</Card>}</Loaded>
+        {['not_submitted', 'needs_update', 'rejected', 'expired'].includes(x.status) || again ? <UnlessInApp who="driver"><VerifyForm done={() => setAgain(false)} /></UnlessInApp> : x.status === 'approved' ? <Button kind="text" onClick={() => setAgain(true)}>Send new documents</Button> : null}</Card>}</Loaded>
       <Loaded q={cars}>{(list) => <Card><div className="headrow"><h2>Your cars</h2><Button kind="plain" icon="plus" onClick={() => setCar('new')}>Add a car</Button></div>
         {list.length ? list.map((c) => <div key={c.id} className="carrow"><div><b>{carLabel(c)}</b><p className="muted">{c.plateNumber}, {c.colour}, {c.capacity} passenger seats</p>{c.reason ? <p className="err">{c.reason}</p> : null}</div><Chip {...verificationLook[c.status]} /><Button kind="text" onClick={() => setCar(c)}>Change</Button></div>) : <p>Add the car you’ll drive, with its papers.</p>}</Card>}</Loaded>
       {waiting ? <DemoControl title="Approve my documents" hint="On the live site, Ride2Geda’s team reviews them." run={(d) => d.demoApproveDriver()} /> : null}
@@ -63,7 +63,7 @@ function VerifyForm({ done }: { done: () => void }) {
       <Field label="ID number" value={f.idNumber} onChange={(e) => setF({ ...f, idNumber: e.target.value })} error={show('idNumber')} />
       <div className="pair"><Field label="Driver’s licence number" value={f.licence} onChange={(e) => setF({ ...f, licence: e.target.value })} error={show('licence')} /><Field label="Licence expiry date" type="date" min={today} value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} error={show('expiry')} /></div>
       <FileField label="Photo of your ID" purpose="identity" value={files.id} onChange={(id) => setFiles((p) => ({ ...p, id }))} error={tried} /><FileField label="Photo of your licence" purpose="licence" value={files.licence} onChange={(licence) => setFiles((p) => ({ ...p, licence }))} error={tried} />
-      <FileField label="Selfie" purpose="selfie" hint="Your face, in good light, without a cap or sunglasses" value={files.selfie} onChange={(selfie) => setFiles((p) => ({ ...p, selfie }))} error={tried} />
+      <SelfieField who="driver" value={files.selfie} onChange={(selfie) => setFiles((p) => ({ ...p, selfie }))} error={tried} />
       {show('files') ? <p className="err">{errors.files}</p> : null}
       <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to Ride2Geda checking these details with the authorities that issued them.</Tick>
       <p className="muted">Only Ride2Geda’s reviewers see these. Passengers see that you’re verified, not your documents.</p>

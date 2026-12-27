@@ -4,6 +4,7 @@ Private-car seat sharing in Nigeria, with negotiated fares: trips between states
 
 - `apps/api`: the backend (NestJS and PostgreSQL), described below.
 - `apps/admin`: the admin web console.
+- `apps/web`: the public website.
 - The mobile app is in [transport_app](https://github.com/dollhouse01/transport_app).
 
 The console and the mobile app build against the [API contract](apps/api/contract/API.md).

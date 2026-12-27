@@ -33,6 +33,11 @@ export interface InterRideApi {
   createTicket(input: C.CreateTicketRequest): Promise<C.Ticket>;
   tickets(): Promise<C.Page<C.Ticket>>;
 
+  /** Asked for only after the person agreed to it. */
+  startLiveness(): Promise<C.LivenessCheck>;
+  /** One photo for each step, in order. Sending them again returns the first result. */
+  sendLiveness(id: C.Id, photos: Blob[]): Promise<C.LivenessCheck>;
+  liveness(id: C.Id): Promise<C.LivenessCheck>;
   kyc(): Promise<C.CustomerKyc>;
   submitKyc(input: C.SubmitKycRequest): Promise<C.CustomerKyc>;
   wallet(): Promise<C.MyWallet>;
