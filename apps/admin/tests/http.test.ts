@@ -1,0 +1,49 @@
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { httpApi, login, SignedOut } from "@/lib/api/http";
+
+let base = "";
+let seen: { method?: string; url?: string; token?: string; body: string }[] = [];
+let answer: { status: number; body?: unknown } = { status: 200, body: {} };
+
+const read = async (req: IncomingMessage) => { let s = ""; for await (const c of req) s += c; return s; };
+const server = createServer(async (req, res) => {
+  seen.push({ method: req.method, url: req.url, token: req.headers.authorization, body: await read(req) });
+  res.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body === undefined ? undefined : JSON.stringify(answer.body));
+});
+beforeAll(async () => { await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`; });
+afterAll(() => { server.close(); });
+beforeEach(() => { seen = []; answer = { status: 200, body: {} }; });
+
+test("sends the token, and leaves empty filters out", async () => {
+  await httpApi(base, "tok").trips({ q: "", status: undefined, page: 2 });
+  expect(seen[0]).toMatchObject({ method: "GET", url: "/v1/admin/trips?page=2", token: "Bearer tok" });
+});
+
+test("an id from the address can't reach another endpoint", async () => {
+  await httpApi(base, "tok").user("../settings?x=1");
+  expect(seen[0]!.url).toBe("/v1/admin/users/..%2Fsettings%3Fx%3D1");
+});
+
+test("a change that answers 204 succeeds, and sends kobo", async () => {
+  answer = { status: 204 };
+  await httpApi(base, "tok").refundPayment("p1", { amountKobo: 50_000, reason: "Trip cancelled" });
+  expect(JSON.parse(seen[0]!.body)).toEqual({ amountKobo: 50_000, reason: "Trip cancelled" });
+});
+
+test("refusals keep the API's own words; a missing record is null; 401 signs out", async () => {
+  const api = httpApi(base, "tok");
+  answer = { status: 409, body: { error: { code: "INVALID_STATE", message: "Already paid." } } };
+  await expect(api.releaseSettlement("s1")).rejects.toMatchObject({ message: "Already paid.", status: 409 });
+  answer = { status: 404, body: { error: { code: "NOT_FOUND", message: "No" } } };
+  expect(await api.trip("t1")).toBeNull();
+  answer = { status: 401, body: {} };
+  await expect(api.overview()).rejects.toBeInstanceOf(SignedOut);
+  answer = { status: 401, body: { error: { code: "INVALID_CREDENTIALS", message: "Wrong email or password." } } };
+  await expect(login(base, { email: "a@example.com", password: "x" })).rejects.toMatchObject({ message: "Wrong email or password." });
+});
+
+test("a change whose answer is lost says it may have been saved", async () => {
+  await expect(httpApi("http://127.0.0.1:1/v1", "t").releaseSettlement("s")).rejects.toThrow(/may or may not/);
+});
