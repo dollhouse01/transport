@@ -14,7 +14,9 @@ export function NigeriaMap({ title, focus, children }: { title: string; focus?: 
     const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
     const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
     // Wide enough for both ends and their names, in the same shape as the whole map.
-    const width = Math.min(MAP.width, Math.max(Math.max(...xs) - Math.min(...xs) + 220, ((Math.max(...ys) - Math.min(...ys) + 120) * MAP.width) / MAP.height));
+    const [w, h] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+    const room = Math.min(220, Math.max(w, h, 6) * 1.2);
+    const width = Math.min(MAP.width, Math.max(w + room, ((h + room * 0.55) * MAP.width) / MAP.height));
     scale = width / MAP.width;
     const height = (width * MAP.height) / MAP.width;
     view = `${cx - width / 2} ${cy - height / 2} ${width} ${height}`;

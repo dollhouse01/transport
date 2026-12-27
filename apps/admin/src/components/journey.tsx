@@ -3,7 +3,7 @@ import { MapCar, MapCity, MapLine, NigeriaMap } from "@/components/map";
 import { Meter, Status } from "@/components/ui";
 import type { TrackedTrip, Trail } from "@/lib/api/interride-api";
 import { formatAgo, formatDateTime, label } from "@/lib/format";
-import { mapLink, signalOf } from "@/lib/geo";
+import { isShortRide, mapLink, signalOf } from "@/lib/geo";
 import type { Stage } from "@/lib/journey";
 
 export const Stages = ({ stages }: { stages: Stage[] }) => (
@@ -38,10 +38,21 @@ export function TripMap({ trip, trail }: { trip: TrackedTrip; trail: Trail }) {
   );
 }
 
-export const TripsMap = ({ trips }: { trips: TrackedTrip[] }) => {
+/** Short rides would sit on top of each other on the map of the country, so they get a closer one. */
+export function TripsMap({ trips }: { trips: TrackedTrip[] }) {
+  const short = trips.filter(isShortRide);
+  return (
+    <>
+      <OneMap title="Trips on the road, on a map of Nigeria" trips={trips.filter((t) => !isShortRide(t))} />
+      {short.length > 0 && <><h2 className="spaced">Short rides</h2><OneMap title="Short rides on the road, on a closer map" trips={short} close /></>}
+    </>
+  );
+}
+
+function OneMap({ title, trips, close }: { title: string; trips: TrackedTrip[]; close?: boolean }) {
   const cities = new Map(trips.flatMap((t) => [t.origin, t.destination]).map((c) => [c.name, c]));
   return (
-    <NigeriaMap title="Trips on the road, on a map of Nigeria">
+    <NigeriaMap title={title} focus={close ? trips.flatMap((t) => [t.origin, t.destination]) : undefined}>
       {trips.map((t) => <MapLine key={t.tripId} kind="route" points={[t.origin, t.destination]} />)}
       {[...cities.values()].map((c) => <MapCity key={c.name} {...c} />)}
       {/* Drawn last is on top, so an SOS is never hidden under another car. */}
@@ -50,6 +61,6 @@ export const TripsMap = ({ trips }: { trips: TrackedTrip[] }) => {
       ))}
     </NigeriaMap>
   );
-};
+}
 
 export const SosLink = ({ id }: { id: string }) => <Link className="button danger" href={`/support/${id}`}>Open the SOS ticket</Link>;

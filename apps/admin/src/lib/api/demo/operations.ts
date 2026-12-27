@@ -35,7 +35,7 @@ export function operationsApi({ admin, db, core, need, reasonNeeded, find, stamp
   /** Moves along the straight line between two cities, as the clock says. */
   const positionAt = (from: string, to: string, share: number) => {
     const [a, b] = [cityAt(from), cityAt(to)];
-    const bend = Math.sin(share * Math.PI) * 0.12;
+    const bend = Math.sin(share * Math.PI) * 0.06 * Math.hypot(b.lat - a.lat, b.lng - a.lng);
     return { lat: a.lat + (b.lat - a.lat) * share + bend, lng: a.lng + (b.lng - a.lng) * share - bend };
   };
   const running = () => db.trips.filter((t) => t.status === "in_progress");

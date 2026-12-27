@@ -4,7 +4,7 @@ import { bookingStages } from "@/lib/journey";
 import type { AdminBookingDetail } from "@/lib/api/interride-api";
 import { describeChange, describeDetail } from "@/lib/audit";
 import { formatDateTime, formatNaira, lastDays, parseNaira } from "@/lib/format";
-import { distanceKm, progressPercent, project, signalOf } from "@/lib/geo";
+import { distanceKm, isShortRide, progressPercent, project, signalOf } from "@/lib/geo";
 import { qrPath } from "@/lib/qr";
 import { listHref, readList, readRange } from "@/lib/query";
 import { readSettings, SETTING_RULES } from "@/lib/settings-rules";
@@ -33,8 +33,10 @@ test("settings: naira becomes kobo, and an empty box is refused rather than zero
   const form = new FormData();
   for (const [key, rule] of Object.entries(SETTING_RULES)) form.set(key, String(rule.min));
   form.set("feeType", "fixed");
+  expect(readSettings(form)).toBe("Choose a fee type.");
+  form.set("localFeeType", "percent");
   form.set("feeFixedKobo", "500");
-  expect(readSettings(form)).toMatchObject({ feeFixedKobo: 50_000, cancelFeeRefundable: false });
+  expect(readSettings(form)).toMatchObject({ feeFixedKobo: 50_000, cancelFeeRefundable: false, localFeeType: "percent", localFeeFixedKobo: 0 });
   form.set("maxCounterOffers", "");
   expect(readSettings(form)).toContain("Counteroffers");
 });
@@ -65,6 +67,7 @@ test("positions: distance, progress, age and place on the map", () => {
   expect(distanceKm(lagos, abuja)).toBeGreaterThan(510);
   expect(distanceKm(lagos, abuja)).toBeLessThan(540);
   expect([progressPercent(lagos, abuja, lagos), progressPercent(lagos, abuja, abuja), progressPercent(lagos, lagos, lagos)]).toEqual([0, 100, 0]);
+  expect([isShortRide({ origin: lagos, destination: abuja }), isShortRide({ origin: { lat: 9.18, lng: 7.18 }, destination: { lat: 9.03, lng: 7.6 } })]).toEqual([false, true]);
   const now = Date.parse("2026-12-20T08:00:00Z");
   expect([null, "2026-12-20T07:56:00Z", "2026-12-20T07:45:00Z", "2026-12-20T07:00:00Z"].map((t) => signalOf(t, now))).toEqual(["none", "live", "late", "lost"]);
   expect(project(lagos.lat, lagos.lng).y).toBeGreaterThan(project(abuja.lat, abuja.lng).y);

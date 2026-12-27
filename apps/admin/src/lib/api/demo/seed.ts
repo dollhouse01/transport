@@ -32,6 +32,8 @@ export const DEMO_SETTINGS: Settings = {
   feeType: "fixed", feeFixedKobo: 50_000, feePercent: 5, maxCounterOffers: 3, minOfferPercent: 50, offerExpiryMinutes: 120,
   paymentWindowMinutes: 15, maxNegotiationsPerTrip: 3, cancelFullRefundHoursBefore: 24, cancelLateRefundPercent: 50,
   cancelFeeRefundable: false, noShowGraceMinutes: 30, completionTimeoutHours: 24, customerKycRequired: false, autoNinCheck: false, livenessRequired: false,
+  localFeeType: "fixed", localFeeFixedKobo: 10_000, localFeePercent: 5, localMinOfferPercent: 50, localOfferExpiryMinutes: 30, localPaymentWindowMinutes: 10,
+  localCancelFullRefundHoursBefore: 1, localCancelLateRefundPercent: 50, localCancelFeeRefundable: false, localNoShowGraceMinutes: 10,
   walletTopUpsEnabled: false, walletLimitKobo: 5_000_000, walletLimitVerifiedKobo: 30_000_000, refundApprovalAboveKobo: 3_000_000,
 };
 
@@ -47,10 +49,12 @@ const LAST = ["Okafor", "Abdullahi", "Orjime", "Suleiman", "Adeyemi", "Eze", "Da
 const CARS: [string, string, number][] = [["Toyota", "Camry", 4], ["Honda", "Accord", 4], ["Toyota", "Sienna", 6], ["Toyota", "Corolla", 4], ["Kia", "Sportage", 4], ["Lexus", "RX 350", 4], ["Peugeot", "508", 4]];
 const COLOURS = ["Silver", "Black", "Grey", "Blue", "Wine", "White"];
 const BANKS = [["058", "GTBank"], ["044", "Access Bank"], ["057", "Zenith Bank"], ["033", "UBA"]] as const;
-const city = (name: string, state: string, lat: number, lng: number): City => ({ id: name.toLowerCase().replace(" ", "-"), name, state, lat, lng });
+const city = (name: string, state: string, lat: number, lng: number, metro: string | null = null): City => ({ id: name.toLowerCase().replace(" ", "-"), name, state, metro, lat, lng });
 export const CITIES = [
   city("Abuja", "FCT", 9.06, 7.49), city("Lagos", "Lagos", 6.52, 3.38), city("Makurdi", "Benue", 7.73, 8.52), city("Kaduna", "Kaduna", 10.52, 7.44), city("Jos", "Plateau", 9.9, 8.86),
-  city("Ibadan", "Oyo", 7.38, 3.93), city("Benin City", "Edo", 6.34, 5.62), city("Enugu", "Enugu", 6.45, 7.5), city("Kano", "Kano", 12.0, 8.52), city("Port Harcourt", "Rivers", 4.82, 7.03),
+  city("Ibadan", "Oyo", 7.38, 3.93), city("Benin City", "Edo", 6.34, 5.62), city("Enugu", "Enugu", 6.45, 7.5), city("Kano", "Kano", 12.0, 8.52), city("Port Harcourt", "Rivers", 4.82, 7.03), city("Gboko", "Benue", 7.32, 9), city("Otukpo", "Benue", 7.19, 8.13),
+  city("Wuse", "FCT", 9.07, 7.47, "abuja"), city("Kubwa", "FCT", 9.15, 7.32, "abuja"), city("Gwarinpa", "FCT", 9.11, 7.4, "abuja"), city("Nyanya", "FCT", 9.03, 7.58, "abuja"), city("Karu", "FCT", 9.02, 7.56, "abuja"),
+  city("Lugbe", "FCT", 8.98, 7.37, "abuja"), city("Gwagwalada", "FCT", 8.94, 7.08, "abuja"), city("Mararaba", "Nasarawa", 9.03, 7.6, "abuja"), city("Suleja", "Niger", 9.18, 7.18, "abuja"),
 ];
 export const cityAt = (id: string) => CITIES.find((c) => c.id === id)!;
 const [ABUJA, LAGOS, MAKURDI] = CITIES as [City, City, City];
@@ -62,6 +66,12 @@ const ROUTES = [
   { from: ABUJA, to: cityAt("jos"), pickup: "Nyanya Bridge", dropoff: "Terminus", fare: 11000, hours: 4, weight: 3 },
   { from: LAGOS, to: cityAt("benin-city"), pickup: "Jibowu", dropoff: "Ring Road", fare: 17000, hours: 6, weight: 2 },
   { from: cityAt("enugu"), to: ABUJA, pickup: "Holy Ghost Park", dropoff: "Utako", fare: 18500, hours: 7, weight: 2 },
+  { from: ABUJA, to: cityAt("gboko"), pickup: "Jabi Motor Park", dropoff: "Yandev Roundabout", fare: 14000, hours: 6, weight: 2 },
+  { from: cityAt("otukpo"), to: ABUJA, pickup: "Otukpo Main Park", dropoff: "Nyanya Bridge", fare: 11000, hours: 5, weight: 2 },
+  { from: cityAt("kubwa"), to: cityAt("wuse"), pickup: "NNPC Junction", dropoff: "Berger Roundabout", fare: 1500, hours: 1, weight: 4 },
+  { from: cityAt("wuse"), to: cityAt("kubwa"), pickup: "Wuse Market", dropoff: "NNPC Junction", fare: 1500, hours: 1, weight: 3 },
+  { from: cityAt("nyanya"), to: cityAt("wuse"), pickup: "Nyanya Bridge", dropoff: "Wuse Market", fare: 1200, hours: 1, weight: 2 },
+  { from: cityAt("suleja"), to: cityAt("gwarinpa"), pickup: "Suleja Motor Park", dropoff: "Gwarinpa First Gate", fare: 1800, hours: 1, weight: 1 },
 ];
 
 function random(seed: number) {
@@ -171,12 +181,15 @@ export function buildDemoData(now = Date.now()): DemoData {
     const driver = pick(publishers);
     const vehicle = driver.vehicles[0]!;
     const r = pick(weighted);
+    const local = r.from.metro !== null && r.from.metro === r.to.metro;
+    const rules = local ? { minOffer: settings.localMinOfferPercent, expiry: settings.localOfferExpiryMinutes, window: settings.localPaymentWindowMinutes, fee: settings.localFeeFixedKobo }
+      : { minOffer: settings.minOfferPercent, expiry: settings.offerExpiryMinutes, window: settings.paymentWindowMinutes, fee: settings.feeFixedKobo };
     const route = `${r.from.name} to ${r.to.name}`;
     // More trips lately than three months ago, a few on the road and some to come.
     const running = i >= 26 && i < 31;
     const ahead = i < 26;
     const offset = ahead ? int(1, 9) : -Math.floor(Math.pow(rand(), 1.4) * 58) - 1;
-    const departure = running ? now - int(60, 110) * MINUTE : Math.floor((now + offset * DAY) / DAY) * DAY + int(5, 15) * HOUR;
+    const departure = running ? now - (local ? int(15, 40) : int(60, 110)) * MINUTE : Math.floor((now + offset * DAY) / DAY) * DAY + int(5, 15) * HOUR;
     const past = !running && !ahead;
     let status: TripStatus = running ? "in_progress" : ahead ? (i < 2 ? "draft" : "published") : rand() < 0.09 ? "cancelled" : "completed";
     const listed = round(r.fare * 100 * (0.9 + rand() * 0.25));
@@ -184,9 +197,9 @@ export function buildDemoData(now = Date.now()): DemoData {
     const arrival = departure + r.hours * HOUR;
     const cancelReason = status === "cancelled" ? pick(["Vehicle fault before departure", "Driver unwell", "Family emergency"]) : null;
     const trip: AdminTrip = {
-      id: `trp-${1001 + i}`, status, origin: r.from, destination: r.to, pickup: { name: r.pickup }, dropoff: { name: r.dropoff }, stops: [],
+      id: `trp-${1001 + i}`, status, scope: local ? "local" : "intercity", origin: r.from, destination: r.to, pickup: { name: r.pickup }, dropoff: { name: r.dropoff }, stops: [],
       departureAt: iso(departure), estimatedArrivalAt: iso(arrival), seatsTotal, seatsAvailable: seatsTotal, farePerSeatKobo: listed,
-      minOfferKobo: Math.ceil((listed * settings.minOfferPercent) / 100), luggageAllowance: pick(["One medium bag each", "Small bags only", "One large bag each"]),
+      minOfferKobo: Math.ceil((listed * rules.minOffer) / 100), luggageAllowance: pick(["One medium bag each", "Small bags only", "One large bag each"]),
       notes: rand() < 0.3 ? "Air conditioned. One short stop on the way." : null,
       driver: person(driver),
       vehicle: { id: vehicle.id, make: vehicle.make, model: vehicle.model, year: vehicle.year, colour: vehicle.colour, plateNumber: vehicle.plateNumber, status: vehicle.status },
@@ -238,7 +251,7 @@ export function buildDemoData(now = Date.now()): DemoData {
         negotiation = {
           id: `neg-${3001 + negotiations.length}`, status: ns, tripId: trip.id, route, departureAt: trip.departureAt, passenger: person(passenger), driver: person(driver),
           seats, listedFarePerSeatKobo: listed, currentAmountPerSeatKobo: fare, countersUsed: counters,
-          expiresAt: live ? iso(Date.parse(last.createdAt) + settings.offerExpiryMinutes * MINUTE) : null, bookingId: null, offers, createdAt: offers[0]!.createdAt,
+          expiresAt: live ? iso(Date.parse(last.createdAt) + rules.expiry * MINUTE) : null, bookingId: null, offers, createdAt: offers[0]!.createdAt,
         };
         negotiations.push(negotiation);
         if (ns !== "accepted") continue;
@@ -256,12 +269,12 @@ export function buildDemoData(now = Date.now()): DemoData {
       else bs = "confirmed";
 
       const id = `bkg-${5001 + bookings.length}`;
-      const reference = `IR-${Array.from({ length: 8 }, () => pick([..."23456789ABCDEFGHJKMNPQRSTVWXYZ"])).join("")}`;
+      const reference = `R2G-${Array.from({ length: 8 }, () => pick([..."23456789ABCDEFGHJKMNPQRSTVWXYZ"])).join("")}`;
       const waiting = bs === "awaiting_payment" || bs === "payment_processing";
       const createdAt = waiting ? now - int(1, 12) * MINUTE : agreedAt;
       const paidAt = createdAt + int(2, 11) * MINUTE;
       const fareTotalKobo = fare * seats;
-      const totalKobo = fareTotalKobo + settings.feeFixedKobo;
+      const totalKobo = fareTotalKobo + rules.fee;
       const paid = ps === "successful" || ps === "refunded";
       const refundKobo = bs === "refunded" ? (status === "cancelled" ? totalKobo : fareTotalKobo) : 0;
       const refundedAt = Math.min(now - HOUR, status === "cancelled" ? departure - 3 * HOUR : paidAt + 2 * HOUR);
@@ -269,8 +282,8 @@ export function buildDemoData(now = Date.now()): DemoData {
       const reason = bs === "refunded" ? (cancelReason ?? "Passenger's plans changed") : null;
       const booking: AdminBooking = {
         id, reference, status: bs, tripId: trip.id, route, departureAt: trip.departureAt, passenger: person(passenger), driver: person(driver),
-        negotiationId: negotiation?.id ?? null, seats, farePerSeatKobo: fare, fareTotalKobo, feeKobo: settings.feeFixedKobo, totalKobo, fromWalletKobo: 0, refundedKobo: refundKobo,
-        payBefore: waiting ? iso(createdAt + settings.paymentWindowMinutes * MINUTE) : null, confirmedAt: paid ? iso(paidAt) : null,
+        negotiationId: negotiation?.id ?? null, seats, farePerSeatKobo: fare, fareTotalKobo, feeKobo: rules.fee, totalKobo, fromWalletKobo: 0, refundedKobo: refundKobo,
+        payBefore: waiting ? iso(createdAt + rules.window * MINUTE) : null, confirmedAt: paid ? iso(paidAt) : null,
         checkedInAt: travelled ? iso(departure) : null, driverCompletedAt: travelled && past ? iso(arrival) : null,
         passengerConfirmedAt: bs === "completed" ? iso(arrival + 20 * MINUTE) : null, completedAt: bs === "completed" ? iso(arrival + 20 * MINUTE) : null,
         cancelledAt: bs === "refunded" ? iso(refundedAt) : null, cancelReason: reason, createdAt: iso(createdAt),
@@ -289,7 +302,7 @@ export function buildDemoData(now = Date.now()): DemoData {
       if (bs === "completed") event(bs, "passenger", arrival + 20 * MINUTE);
       if (bs === "disputed") event(bs, "passenger", arrival + 30 * MINUTE);
       if (bs === "no_show") event(bs, "driver", departure + 35 * MINUTE);
-      if (bs === "expired") event(bs, "system", createdAt + settings.paymentWindowMinutes * MINUTE, "Not paid in time");
+      if (bs === "expired") event(bs, "system", createdAt + rules.window * MINUTE, "Not paid in time");
       if (bs === "refunded") { event("refund_pending", status === "cancelled" ? "driver" : "passenger", refundedAt - 30 * MINUTE, reason); event(bs, "system", refundedAt); }
       history.set(id, events);
 

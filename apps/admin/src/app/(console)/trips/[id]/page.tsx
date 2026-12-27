@@ -56,7 +56,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
         <Section title="Journey">
           <Facts rows={[
             ["Status", <Status key="s" value={trip.status} />],
-            ["Pickup", trip.pickup.name], ["Drop-off", trip.dropoff.name],
+            ["Kind", trip.scope === "local" ? "Short ride" : "Long trip"], ["Pickup", trip.pickup.name], ["Drop-off", trip.dropoff.name],
             ["Stops", trip.stops.length ? trip.stops.map((s) => s.place.name).join(", ") : "None"],
             ["Expected arrival", formatDateTime(trip.estimatedArrivalAt)],
             ["Seats taken", `${trip.seatsTotal - trip.seatsAvailable} of ${trip.seatsTotal}`],

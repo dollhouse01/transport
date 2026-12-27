@@ -22,7 +22,7 @@ export const BookingTable = ({ rows, empty = "No bookings yet." }: { rows: Admin
 
 export const TripTable = ({ rows, empty = "No trips yet." }: { rows: AdminTrip[]; empty?: string }) => (
   <Table rows={rows} empty={empty} columns={[
-    { head: "Trip", cell: (t) => <Two title={<Link href={`/trips/${t.id}`}>{t.origin.name} to {t.destination.name}</Link>} sub={formatDateTime(t.departureAt)} /> },
+    { head: "Trip", cell: (t) => <Two title={<Link href={`/trips/${t.id}`}>{t.origin.name} to {t.destination.name}</Link>} sub={t.scope === "local" ? `${formatDateTime(t.departureAt)}, short ride` : formatDateTime(t.departureAt)} /> },
     { head: "Driver", cell: (t) => <Two title={t.driver.legalName} sub={`${t.vehicle.make} ${t.vehicle.model}, ${t.vehicle.plateNumber}`} /> },
     { head: "Seats taken", num: true, cell: (t) => `${t.seatsTotal - t.seatsAvailable} of ${t.seatsTotal}` },
     { head: "Listed fare", num: true, cell: (t) => formatNaira(t.farePerSeatKobo) },

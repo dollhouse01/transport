@@ -12,6 +12,9 @@ export function distanceKm(a: Point, b: Point) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+/** Too short to see on a map of the whole country. The tracker does not say which trips are local. */
+export const isShortRide = (t: { origin: Point; destination: Point }) => distanceKm(t.origin, t.destination) < 100;
+
 /** How much of the way is behind the vehicle, 0 to 100, by straight-line distance to both ends. */
 export function progressPercent(origin: Point, destination: Point, at: Point) {
   const behind = distanceKm(origin, at);

@@ -32,6 +32,13 @@ test("sample data keeps the platform's own rules", () => {
   for (const s of ["disputed", "no_show", "confirmed", "refund_pending"]) expect(db.bookings.some((b) => b.status === s), s).toBe(true);
 });
 
+test("a short ride is one between two areas of the same city, with its own fee", () => {
+  const local = db.trips.filter((t) => t.scope === "local");
+  expect(local.length).toBeGreaterThan(0);
+  for (const t of db.trips) expect(t.scope === "local", t.id).toBe(t.origin.metro !== null && t.origin.metro === t.destination.metro);
+  for (const b of db.bookings) expect(b.feeKobo).toBe(local.some((t) => t.id === b.tripId) ? db.settings.localFeeFixedKobo : db.settings.feeFixedKobo);
+});
+
 test("cancelling a trip refunds paid passengers in full and closes its negotiations", async () => {
   const booking = db.bookings.find((b) => b.status === "confirmed")!;
   await api.cancelTrip(booking.tripId, "Vehicle fault");

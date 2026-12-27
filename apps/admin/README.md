@@ -4,7 +4,7 @@ The administration dashboard for Ride2Geda. Passengers and drivers use the mobil
 
 | Area | What it holds |
 |---|---|
-| Operations | Overview, live tracker with a map, trips, bookings (each with a step-by-step timeline), negotiations |
+| Operations | Overview, live tracker with a map, trips (long ones and short rides around one city, each with its own rules in Settings), bookings (each with a step-by-step timeline), negotiations |
 | People | Customers, drivers, vehicles, the KYC desk with NIN and other register checks, papers about to expire |
 | Bus companies | Companies, their buses and drivers, terminals, the timetable. Seats on buses are not sold yet. |
 | Money | Payments, refunds, chargebacks, driver payouts, reconciliation, wallets and credit, approvals, promotions |
