@@ -7,7 +7,7 @@ import { shape } from './validation.js';
 
 /**
  * The fee, payment window and minimum offer come from the InterRide prototype. The offer expiry,
- * cancellation, no-show and completion values are placeholders until the business decides them.
+ * cancellation, no-show, completion, wallet and approval values are placeholders until the business decides them.
  */
 export const DEFAULT_SETTINGS: Settings = {
   feeType: 'fixed',
@@ -23,8 +23,15 @@ export const DEFAULT_SETTINGS: Settings = {
   cancelFeeRefundable: false,
   noShowGraceMinutes: 30,
   completionTimeoutHours: 24,
+  customerKycRequired: false,
+  autoNinCheck: true,
+  walletTopUpsEnabled: false,
+  walletLimitKobo: 50_000_00,
+  walletLimitVerifiedKobo: 300_000_00,
+  refundApprovalAboveKobo: 50_000_00,
 };
 
+const money = z.number().int().min(0).max(10_000_000_00);
 const percent = z.number().min(0).max(100);
 
 export const settingsPatch = shape<Partial<Settings>>()(
@@ -43,6 +50,12 @@ export const settingsPatch = shape<Partial<Settings>>()(
       cancelFeeRefundable: z.boolean(),
       noShowGraceMinutes: z.number().int().min(0).max(24 * 60),
       completionTimeoutHours: z.number().int().min(1).max(24 * 14),
+      customerKycRequired: z.boolean(),
+      autoNinCheck: z.boolean(),
+      walletTopUpsEnabled: z.boolean(),
+      walletLimitKobo: money,
+      walletLimitVerifiedKobo: money,
+      refundApprovalAboveKobo: money,
     })
     .partial(),
 );

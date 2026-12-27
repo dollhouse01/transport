@@ -22,6 +22,8 @@ const envSchema = z.object({
   PUBLIC_URL: z.string().default('http://localhost:4000'),
   PAYMENT_GATEWAY: z.enum(['sandbox', 'paystack']).default('sandbox'),
   PAYMENT_RETURN_URL: z.string().default('interride://payment'),
+  /** The same for a checkout started on the website. */
+  WEB_PAYMENT_RETURN_URL: z.string().default('http://localhost:3000/payment'),
   PAYSTACK_SECRET_KEY: z.string().optional(),
   /** whsec_… from the Paystack dashboard; two, comma-separated, while rotating. */
   PAYSTACK_WEBHOOK_SECRETS: z.string().optional(),
@@ -32,6 +34,8 @@ const envSchema = z.object({
   SMS_PROVIDER: z.enum(['console']).default('console'),
   /** Lets the console SMS provider run in production mode, for a private pilot only. */
   ALLOW_CONSOLE_SMS: z.stringbool().default(false),
+  /** Who checks NINs, licences and faces. `test` makes answers up; `none` always says "unavailable". */
+  IDENTITY_PROVIDER: z.enum(['test', 'none']).optional(),
   TERMS_VERSION: z.string().default('2026-12-draft'),
   /** Off only for automated tests, which all call from one address. */
   RATE_LIMITS_ENABLED: z.stringbool().default(true),
@@ -50,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const missing = ['JWT_SECRET', 'DATA_ENCRYPTION_KEY', 'DATABASE_URL', 'PUBLIC_URL'].filter((k) => !env[k]);
     if (missing.length) throw new Error(`Set ${missing.join(', ')} in production`);
     if (config.PAYMENT_GATEWAY === 'sandbox') throw new Error('The sandbox gateway takes no real money; use paystack in production');
+    if (config.IDENTITY_PROVIDER === 'test') throw new Error('The test identity provider makes its answers up; use none until a real one is connected');
     if (config.SMS_PROVIDER === 'console' && !config.ALLOW_CONSOLE_SMS) {
       throw new Error('No SMS provider is connected, so nobody could receive a sign-up code');
     }

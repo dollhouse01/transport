@@ -9,8 +9,7 @@ import { DAY, iso, isoOrNull } from '../common/time.js';
 import { limitOf, type Paging } from '../common/validation.js';
 import { Db, type Tx } from '../db/db.js';
 import { bankAccounts, bookings, ledgerEntries, settlements } from '../db/schema.js';
-import { Gateway, GatewayError, type MoveResult } from './gateway.js';
-import { gatewayFailure } from './payments.service.js';
+import { Gateway, GatewayError, gatewayFailure, type MoveResult } from './gateway.js';
 
 export type SettlementRow = typeof settlements.$inferSelect;
 

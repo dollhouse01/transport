@@ -6,13 +6,20 @@ import { AuthService } from './accounts/auth.service.js';
 import { DriversController } from './accounts/drivers.controller.js';
 import { DriversService } from './accounts/drivers.service.js';
 import { FilesService } from './accounts/files.service.js';
+import { KycController, KycService } from './accounts/kyc.js';
 import { ProfileController } from './accounts/profile.controller.js';
 import { ProfileService } from './accounts/profile.service.js';
 import { AccessController, AccessService } from './admin/access.js';
+import { CommunityController, CommunityService } from './admin/community.js';
+import { DirectoryController, DirectoryService } from './admin/directory.js';
+import { FleetController, FleetService } from './admin/fleet.js';
+import { KycDeskController, KycDeskService } from './admin/kyc.js';
 import { MoneyController, MoneyService } from './admin/money.js';
 import { OperationsController, OperationsService } from './admin/operations.js';
 import { PeopleController, PeopleService } from './admin/people.js';
 import { ReportsController, ReportsService } from './admin/reports.js';
+import { TrackerController, TrackerService } from './admin/tracker.js';
+import { ApprovalsService, WalletDeskController, WalletDeskService } from './admin/wallets.js';
 import { BookingsController, NegotiationsController } from './bookings/bookings.controller.js';
 import { BookingsService } from './bookings/bookings.service.js';
 import { Lifecycle } from './bookings/lifecycle.js';
@@ -25,6 +32,8 @@ import { RateLimitGuard } from './common/rate-limit.js';
 import { feeRule, SettingsService } from './common/settings.js';
 import { config } from './config.js';
 import { Db } from './db/db.js';
+import { ChecksService } from './identity/checks.service.js';
+import { IdentityProvider, NoIdentityProvider, TestIdentityProvider } from './identity/provider.js';
 import { Jobs } from './jobs.js';
 import { Gateway } from './payments/gateway.js';
 import { PaymentsController, SandboxController } from './payments/payments.controller.js';
@@ -32,10 +41,13 @@ import { PaymentsService } from './payments/payments.service.js';
 import { PaystackGateway } from './payments/paystack.gateway.js';
 import { PayoutsService } from './payments/payouts.service.js';
 import { SandboxGateway } from './payments/sandbox.gateway.js';
-import { Realtime } from './realtime/realtime.js';
+import { AdminRealtime, Realtime } from './realtime/realtime.js';
 import { SupportController, SupportService } from './support/support.js';
 import { TripsController } from './trips/trips.controller.js';
 import { TripsService } from './trips/trips.service.js';
+import { TopUpsService } from './wallets/top-ups.service.js';
+import { WalletsController } from './wallets/wallets.controller.js';
+import { WalletsService } from './wallets/wallets.service.js';
 
 @Public()
 @Controller()
@@ -68,6 +80,8 @@ class PublicController {
         feeRefundable: s.cancelFeeRefundable,
       },
       termsVersion: config.TERMS_VERSION,
+      customerKycRequired: s.customerKycRequired,
+      walletTopUpsEnabled: s.walletTopUpsEnabled,
       cities: CITIES,
     };
   }
@@ -86,11 +100,21 @@ const gateway = {
       : new SandboxGateway(db),
 };
 
+const identityProvider = {
+  provide: IdentityProvider,
+  useFactory: () => {
+    const name = config.IDENTITY_PROVIDER ?? (config.NODE_ENV === 'production' ? 'none' : 'test');
+    return name === 'test' ? new TestIdentityProvider() : new NoIdentityProvider();
+  },
+};
+
 @Module({
   controllers: [
     PublicController,
     AuthController,
     ProfileController,
+    KycController,
+    WalletsController,
     DriversController,
     TripsController,
     NegotiationsController,
@@ -100,8 +124,14 @@ const gateway = {
     SupportController,
     AccessController,
     ReportsController,
+    DirectoryController,
     PeopleController,
+    KycDeskController,
+    FleetController,
+    CommunityController,
+    TrackerController,
     OperationsController,
+    WalletDeskController,
     MoneyController,
   ],
   providers: [
@@ -109,12 +139,18 @@ const gateway = {
     SettingsService,
     Notifier,
     Sms,
+    AdminRealtime,
     Realtime,
     AuthGuard,
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useExisting: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },
     gateway,
+    identityProvider,
+    ChecksService,
+    WalletsService,
+    TopUpsService,
+    KycService,
     AuthService,
     ProfileService,
     FilesService,
@@ -131,6 +167,13 @@ const gateway = {
     PeopleService,
     OperationsService,
     MoneyService,
+    ApprovalsService,
+    WalletDeskService,
+    KycDeskService,
+    FleetService,
+    TrackerService,
+    CommunityService,
+    DirectoryService,
     Jobs,
   ],
 })

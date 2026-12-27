@@ -211,6 +211,7 @@ export class OperationsService {
         feeKobo: b.feeKobo,
         totalKobo: b.totalKobo,
         refundedKobo: b.refundedKobo,
+        fromWalletKobo: b.walletBalanceKobo + b.walletCreditKobo,
         payBefore: ['awaiting_payment', 'payment_processing'].includes(b.status) ? iso(b.payBefore) : null,
         confirmedAt: isoOrNull(b.confirmedAt),
         checkedInAt: isoOrNull(b.checkedInAt),
@@ -278,7 +279,8 @@ export class OperationsService {
         const most = left.fareKobo + left.feeKobo;
         if (refundKobo! > most) throw invalid('refundKobo', `At most ${naira(most)} can be refunded`);
         const fareKobo = Math.min(refundKobo!, left.fareKobo);
-        await this.lifecycle.queueRefund(tx, left.payment!, { fareKobo, feeKobo: refundKobo! - fareKobo }, note);
+        const queued = await this.lifecycle.queueRefund(tx, booking!, left.payment!, { fareKobo, feeKobo: refundKobo! - fareKobo }, note);
+        if (!queued) throw wrongState("The passenger's bank has already taken this payment back");
         const updated = await this.lifecycle.setBooking(tx, booking!, 'admin', { status: 'refund_pending' }, note);
         await this.lifecycle.setSettlement(tx, updated, 'ready', 'After a dispute decision');
       }

@@ -12,16 +12,28 @@ import {
   serial,
   text,
   timestamp,
+  primaryKey,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type {
   AdminRole,
+  AnnouncementRequest,
+  Approval,
   BookingEvent,
   BookingStatus,
+  ChangedRecord,
+  ChangeEntry,
+  ChargebackStatus,
+  CompanyDocumentType,
+  CompanyRequest,
   EmergencyContact,
   FilePurpose,
+  IdentityCheck,
+  IdentityCheckStatus,
+  IdentityCheckType,
   IdentityType,
+  KycSubjectType,
   NegotiationStatus,
   Notification,
   NotificationType,
@@ -29,6 +41,9 @@ import type {
   PaymentStatus,
   Place,
   RefundStatus,
+  RiskFlag,
+  RiskKind,
+  ServiceStatus,
   Settings,
   SettlementStatus,
   TicketCategory,
@@ -38,6 +53,7 @@ import type {
   TripStop,
   VehicleDocumentType,
   VerificationStatus,
+  WalletEntryType,
 } from '../../contract/interride-api.js';
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -96,31 +112,170 @@ export const refreshTokens = pgTable(
 
 export const files = pgTable('files', {
   id: id(),
-  ownerId: uuid().notNull().references(() => users.id),
+  /** Null for a company paper, which an admin uploads. */
+  ownerId: uuid().references(() => users.id),
   purpose: text().$type<FilePurpose>().notNull(),
   mimeType: text().notNull(),
   sizeBytes: integer().notNull(),
   createdAt: createdAt(),
 });
 
-export const driverProfiles = pgTable('driver_profiles', {
-  userId: uuid().primaryKey().references(() => users.id),
-  status: text().$type<VerificationStatus>().notNull(),
-  reason: text(),
+/** The same columns wherever a person proves who they are. */
+const identity = () => ({
   dateOfBirth: date().notNull(),
   identityType: text().$type<IdentityType>().notNull(),
   identityNumberEncrypted: text().notNull(),
+  /** Keyed, so that two accounts with one number can be found without reading it. */
+  identityHash: text(),
   identityLast4: text().notNull(),
   identityFileId: uuid().notNull().references(() => files.id),
-  licenceNumber: text().notNull(),
-  licenceExpiresOn: date().notNull(),
-  licenceFileId: uuid().notNull().references(() => files.id),
   selfieFileId: uuid().notNull().references(() => files.id),
+  /** When the person agreed to checks with the issuing authority. */
+  identityCheckConsentAt: at(),
+});
+const review = () => ({
+  status: text().$type<VerificationStatus>().notNull(),
+  reason: text(),
   submittedAt: createdAt(),
   reviewedAt: at(),
   reviewedBy: uuid(),
+  assignedToId: uuid(),
+});
+
+export const customerKyc = pgTable(
+  'customer_kyc',
+  {
+    userId: uuid().primaryKey().references(() => users.id),
+    ...review(),
+    ...identity(),
+    address: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.status, t.submittedAt), index().on(t.identityHash)],
+);
+
+export const driverProfiles = pgTable('driver_profiles', {
+  userId: uuid().primaryKey().references(() => users.id),
+  ...review(),
+  ...identity(),
+  licenceNumber: text().notNull(),
+  licenceExpiresOn: date().notNull(),
+  licenceFileId: uuid().notNull().references(() => files.id),
+  companyId: uuid().references(() => companies.id),
+  createdAt: createdAt(),
+}, (t) => [index().on(t.status, t.submittedAt), index().on(t.identityHash), index().on(t.companyId)]);
+
+/** One row per run. Keeps what matched, never what the provider holds. */
+export const identityChecks = pgTable(
+  'identity_checks',
+  {
+    id: id(),
+    subjectType: text().$type<KycSubjectType>().notNull(),
+    subjectId: uuid().notNull(),
+    type: text().$type<IdentityCheckType>().notNull(),
+    status: text().$type<IdentityCheckStatus>().notNull(),
+    provider: text().notNull(),
+    providerReference: text(),
+    comparisons: jsonb().$type<IdentityCheck['comparisons']>().notNull(),
+    /** Null when it ran by itself. */
+    runBy: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.subjectType, t.subjectId, t.createdAt)],
+);
+
+export const companies = pgTable(
+  'companies',
+  {
+    id: id(),
+    name: text().notNull(),
+    rcNumber: text().notNull().unique(),
+    ...review(),
+    phone: text().notNull(),
+    email: text().notNull(),
+    cityId: text().notNull(),
+    address: text().notNull(),
+    contactName: text().notNull(),
+    directors: jsonb().$type<NonNullable<CompanyRequest['directors']>>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.status)],
+);
+
+export const companyDocuments = pgTable(
+  'company_documents',
+  {
+    id: id(),
+    companyId: uuid().notNull().references(() => companies.id, { onDelete: 'cascade' }),
+    type: text().$type<CompanyDocumentType>().notNull(),
+    fileId: uuid().notNull().references(() => files.id),
+    expiresOn: date(),
+  },
+  (t) => [index().on(t.companyId)],
+);
+
+/** Apart from private cars, whose owner drives them. Selling bus seats would give a trip a bus instead of a vehicle. */
+export const buses = pgTable(
+  'buses',
+  {
+    id: id(),
+    companyId: uuid().notNull().references(() => companies.id),
+    plateNumber: text().notNull().unique(),
+    make: text().notNull(),
+    model: text().notNull(),
+    year: integer().notNull(),
+    seats: integer().notNull(),
+    airConditioned: boolean().notNull(),
+    status: text().$type<VerificationStatus>().notNull().default('pending'),
+    reason: text(),
+    service: text().$type<ServiceStatus>().notNull().default('in_service'),
+    insuranceExpiresOn: date().notNull(),
+    roadworthinessExpiresOn: date().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.companyId), index().on(t.status)],
+);
+
+export const terminals = pgTable('terminals', {
+  id: id(),
+  name: text().notNull(),
+  cityId: text().notNull(),
+  address: text().notNull(),
+  lat: doublePrecision(),
+  lng: doublePrecision(),
+  phone: text(),
+  opensAt: text().notNull(),
+  closesAt: text().notNull(),
+  active: boolean().notNull().default(true),
   createdAt: createdAt(),
 });
+
+export const terminalCompanies = pgTable(
+  'terminal_companies',
+  {
+    terminalId: uuid().notNull().references(() => terminals.id),
+    companyId: uuid().notNull().references(() => companies.id),
+  },
+  (t) => [primaryKey({ columns: [t.terminalId, t.companyId] }), index().on(t.companyId)],
+);
+
+export const schedules = pgTable(
+  'schedules',
+  {
+    id: id(),
+    companyId: uuid().notNull().references(() => companies.id),
+    fromTerminalId: uuid().notNull().references(() => terminals.id),
+    toTerminalId: uuid().notNull().references(() => terminals.id),
+    busId: uuid().references(() => buses.id),
+    days: integer().array().notNull(),
+    departsAt: text().notNull(),
+    durationMinutes: integer().notNull(),
+    farePerSeatKobo: kobo().notNull(),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.companyId), index().on(t.fromTerminalId), index().on(t.toTerminalId)],
+);
 
 export const bankAccounts = pgTable('bank_accounts', {
   userId: uuid().primaryKey().references(() => users.id),
@@ -272,6 +427,9 @@ export const bookings = pgTable(
     feeKobo: kobo().notNull(),
     totalKobo: kobo().notNull(),
     refundedKobo: kobo().notNull().default(0),
+    /** The part of the total taken from the passenger's wallet, by bucket. The card pays the rest. */
+    walletBalanceKobo: kobo().notNull().default(0),
+    walletCreditKobo: kobo().notNull().default(0),
     payBefore: at().notNull(),
     boardingCode: text().notNull(),
     boardingAttempts: integer().notNull().default(0),
@@ -312,7 +470,8 @@ export const payments = pgTable(
     id: id(),
     reference: text().notNull().unique(),
     bookingId: uuid().notNull().references(() => bookings.id),
-    gateway: text().$type<'paystack' | 'sandbox'>().notNull(),
+    gateway: text().$type<'paystack' | 'sandbox' | 'wallet'>().notNull(),
+    /** What the gateway charges. With gateway "wallet", what the wallet paid. */
     amountKobo: kobo().notNull(),
     status: text().$type<PaymentStatus>().notNull().default('pending'),
     refundedKobo: kobo().notNull().default(0),
@@ -340,6 +499,12 @@ export const refunds = pgTable(
     amountKobo: kobo().notNull(),
     /** The part of the amount that is booking fee; the rest is fare. */
     feeKobo: kobo().notNull(),
+    /** Whose money it is: what the gateway charged, or what came out of the wallet. */
+    source: text().$type<'gateway' | 'wallet'>().notNull().default('gateway'),
+    /** `original` goes back through the gateway. */
+    destination: text().$type<'original' | 'wallet'>().notNull().default('original'),
+    /** The part of a wallet refund that goes back as credit. */
+    creditKobo: kobo().notNull().default(0),
     status: text().$type<RefundStatus>().notNull().default('pending'),
     reason: text().notNull(),
     gatewayId: text(),
@@ -374,14 +539,143 @@ export const settlements = pgTable(
   (t) => [index().on(t.driverId), index().on(t.status)],
 );
 
+/**
+ * One per user, made at first use. `wallet_entries` is the record; the two totals here are kept in
+ * step with it in the same transaction, and reconciliation compares them. Changed only through
+ * `WalletsService`, which locks the row. Where a trip is locked too, the trip comes first.
+ */
+export const wallets = pgTable(
+  'wallets',
+  {
+    id: id(),
+    userId: uuid().notNull().unique().references(() => users.id),
+    balanceKobo: kobo().notNull().default(0),
+    creditKobo: kobo().notNull().default(0),
+    status: text().$type<'active' | 'frozen'>().notNull().default('active'),
+    statusReason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [check('wallets_not_negative', sql`${t.balanceKobo} >= 0 and ${t.creditKobo} >= 0`)],
+);
+
+/** Only `remaining_kobo` ever changes. */
+export const walletEntries = pgTable(
+  'wallet_entries',
+  {
+    id: id(),
+    number: serial().notNull().unique(),
+    walletId: uuid().notNull().references(() => wallets.id),
+    type: text().$type<WalletEntryType>().notNull(),
+    bucket: text().$type<'balance' | 'credit'>().notNull(),
+    amountKobo: kobo().notNull(),
+    balanceAfterKobo: kobo().notNull(),
+    bookingId: uuid().references(() => bookings.id),
+    note: text(),
+    expiresOn: date(),
+    /** On credit that came in: what is not spent yet. Whatever expires first is spent first. */
+    remainingKobo: kobo().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.walletId, t.number),
+    index('wallet_entries_unspent').on(t.expiresOn).where(sql`${t.remainingKobo} > 0`),
+  ],
+);
+
+export const topUps = pgTable(
+  'top_ups',
+  {
+    id: id(),
+    reference: text().notNull().unique(),
+    userId: uuid().notNull().references(() => users.id),
+    amountKobo: kobo().notNull(),
+    status: text().$type<'pending' | 'successful' | 'failed'>().notNull().default('pending'),
+    failureReason: text(),
+    paidAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId), index().on(t.status, t.createdAt)],
+);
+
+/** What one admin asked for and another has to agree to. */
+export const approvals = pgTable(
+  'approvals',
+  {
+    id: id(),
+    type: text().$type<Approval['type']>().notNull(),
+    summary: text().notNull(),
+    amountKobo: kobo().notNull(),
+    targetId: uuid().notNull(),
+    reason: text().notNull(),
+    /** What to do once approved, as the request said it. */
+    request: jsonb().$type<Record<string, unknown>>().notNull(),
+    status: text().$type<Approval['status']>().notNull().default('waiting'),
+    requestedById: uuid().notNull().references(() => admins.id),
+    decidedById: uuid().references(() => admins.id),
+    decisionNote: text(),
+    createdAt: createdAt(),
+    decidedAt: at(),
+  },
+  (t) => [
+    index().on(t.status, t.createdAt),
+    uniqueIndex('approvals_one_refund').on(t.targetId).where(sql`${t.type} = 'refund' and ${t.status} = 'waiting'`),
+  ],
+);
+
+export const promotions = pgTable('promotions', {
+  id: id(),
+  code: text().notNull().unique(),
+  description: text().notNull(),
+  creditKobo: kobo().notNull(),
+  creditValidDays: integer().notNull(),
+  startsAt: at().notNull(),
+  endsAt: at().notNull(),
+  usageLimit: integer(),
+  newCustomersOnly: boolean().notNull(),
+  used: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const promotionUses = pgTable(
+  'promotion_uses',
+  {
+    promotionId: uuid().notNull().references(() => promotions.id),
+    userId: uuid().notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.promotionId, t.userId] })],
+);
+
+export const chargebacks = pgTable(
+  'chargebacks',
+  {
+    id: id(),
+    paymentId: uuid().notNull().references(() => payments.id),
+    bookingId: uuid().notNull().references(() => bookings.id),
+    amountKobo: kobo().notNull(),
+    reason: text(),
+    status: text().$type<ChargebackStatus>().notNull().default('needs_response'),
+    respondBy: at(),
+    note: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.bookingId),
+    // The gateway may tell us about the same one more than once.
+    uniqueIndex('chargebacks_one_open').on(t.paymentId).where(sql`${t.status} in ('needs_response', 'submitted')`),
+  ],
+);
+
 /** Money that really moved. Never updated or deleted. */
 export const ledgerEntries = pgTable(
   'ledger_entries',
   {
     id: id(),
-    type: text().$type<'payment' | 'refund' | 'payout'>().notNull(),
+    type: text().$type<'payment' | 'refund' | 'payout' | 'top_up' | 'chargeback'>().notNull(),
     amountKobo: kobo().notNull(),
-    bookingId: uuid().notNull().references(() => bookings.id),
+    /** Null for a top-up. */
+    bookingId: uuid().references(() => bookings.id),
     reference: text().notNull().unique(),
     createdAt: createdAt(),
   },
@@ -409,6 +703,9 @@ export const reviews = pgTable(
     revieweeId: uuid().notNull().references(() => users.id),
     rating: integer().notNull(),
     comment: text(),
+    /** Hidden by an admin: not shown, and not in the rating. */
+    hiddenAt: at(),
+    hiddenReason: text(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex().on(t.bookingId, t.reviewerId), index().on(t.revieweeId, t.createdAt)],
@@ -444,9 +741,85 @@ export const admins = pgTable('admins', {
   passwordChangedAt: createdAt(),
   role: text().$type<AdminRole>().notNull(),
   active: boolean().notNull().default(true),
+  totpSecretEncrypted: text(),
+  /** Null until the first code proved that the app is set up. */
+  totpConfirmedAt: at(),
+  /** The last code's time step, so that a code works once. */
+  totpLastStep: integer(),
   lastLoginAt: at(),
   createdAt: createdAt(),
 });
+
+export const adminSessions = pgTable(
+  'admin_sessions',
+  {
+    id: id(),
+    adminId: uuid().notNull().references(() => admins.id),
+    ip: text(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    lastSeenAt: createdAt(),
+    expiresAt: at().notNull(),
+    revokedAt: at(),
+  },
+  (t) => [index().on(t.adminId)],
+);
+
+export const userNotes = pgTable(
+  'user_notes',
+  {
+    id: id(),
+    userId: uuid().notNull().references(() => users.id),
+    adminId: uuid().notNull().references(() => admins.id),
+    body: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.createdAt)],
+);
+
+export const riskFlags = pgTable(
+  'risk_flags',
+  {
+    id: id(),
+    kind: text().$type<RiskKind>().notNull(),
+    userId: uuid().notNull().references(() => users.id),
+    detail: text().notNull(),
+    severity: text().$type<TicketPriority>().notNull(),
+    status: text().$type<RiskFlag['status']>().notNull().default('open'),
+    decidedById: uuid().references(() => admins.id),
+    decisionNote: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.status, t.createdAt), index().on(t.userId, t.kind)],
+);
+
+export const announcements = pgTable('announcements', {
+  id: id(),
+  title: text().notNull(),
+  body: text().notNull(),
+  audience: text().$type<AnnouncementRequest['audience']>().notNull(),
+  adminId: uuid().notNull().references(() => admins.id),
+  recipients: integer().notNull(),
+  createdAt: createdAt(),
+});
+
+/** Filled by database triggers (see the migration `change_log`), so no write can miss it. */
+export const changes = pgTable(
+  'changes',
+  {
+    id: id(),
+    number: serial().notNull(),
+    recordType: text().$type<ChangedRecord>().notNull(),
+    recordId: text().notNull(),
+    kind: text().$type<ChangeEntry['kind']>().notNull(),
+    actorType: text().$type<ChangeEntry['actor']['type']>().notNull(),
+    actorId: uuid(),
+    /** Column name to [before, after]. */
+    fields: jsonb().$type<Record<string, [unknown, unknown]>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.recordType, t.recordId), index().on(t.actorId), index().on(t.createdAt)],
+);
 
 export const tickets = pgTable(
   'tickets',
@@ -523,6 +896,7 @@ export const idempotencyKeys = pgTable(
 export const sandboxCharges = pgTable('sandbox_charges', {
   reference: text().primaryKey(),
   amountKobo: kobo().notNull(),
+  returnUrl: text().notNull().default(''),
   status: text().$type<'pending' | 'success' | 'failed'>().notNull().default('pending'),
   createdAt: createdAt(),
 });

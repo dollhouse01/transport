@@ -2,6 +2,7 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { requestActor } from '../common/actor.js';
 import { config } from '../config.js';
 import { notFound } from '../common/errors.js';
 import * as schema from './schema.js';
@@ -24,9 +25,14 @@ export class Db implements OnApplicationShutdown {
 
   async tx<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     const tasks: (() => unknown)[] = [];
-    const result = await this.orm.transaction((t) =>
-      work(Object.assign(t, { afterCommit: (task: () => unknown) => void tasks.push(task) }) as unknown as Tx),
-    );
+    const actor = requestActor.getStore();
+    const result = await this.orm.transaction(async (t) => {
+      // The change log's triggers read this. Outside a transaction a change counts as the system's.
+      if (actor?.id) {
+        await t.execute(sql`select set_config('app.actor_type', ${actor.type!}, true), set_config('app.actor_id', ${actor.id}, true)`);
+      }
+      return work(Object.assign(t, { afterCommit: (task: () => unknown) => void tasks.push(task) }) as unknown as Tx);
+    });
     for (const task of tasks) {
       Promise.resolve()
         .then(task)

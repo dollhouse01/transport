@@ -12,8 +12,8 @@ export class SandboxGateway extends Gateway {
     super();
   }
 
-  async startCharge({ reference, amountKobo }: Parameters<Gateway['startCharge']>[0]) {
-    await this.db.orm.insert(sandboxCharges).values({ reference, amountKobo });
+  async startCharge({ reference, amountKobo, returnUrl }: Parameters<Gateway['startCharge']>[0]) {
+    await this.db.orm.insert(sandboxCharges).values({ reference, amountKobo, returnUrl });
     return { checkoutUrl: `${config.PUBLIC_URL}/v1/sandbox/checkout/${reference}` };
   }
 

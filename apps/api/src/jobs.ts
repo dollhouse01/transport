@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { CommunityService } from './admin/community.js';
 import { type BookingRow, Lifecycle, UNPAID } from './bookings/lifecycle.js';
 import { NegotiationsService } from './bookings/negotiations.service.js';
 import { route } from './common/cities.js';
@@ -9,7 +10,9 @@ import { ago, DAY, HOUR, lagosDate, MINUTE } from './common/time.js';
 import { config } from './config.js';
 import { Db, type TripRow, type Tx } from './db/db.js';
 import {
+  adminSessions,
   bookings,
+  buses,
   driverProfiles,
   idempotencyKeys,
   negotiations,
@@ -25,6 +28,8 @@ import {
 import { PaymentsService } from './payments/payments.service.js';
 import { PayoutsService } from './payments/payouts.service.js';
 import { TripsService } from './trips/trips.service.js';
+import { TopUpsService } from './wallets/top-ups.service.js';
+import { WalletsService } from './wallets/wallets.service.js';
 
 const TICK = 10_000;
 const JOBS_LOCK = 7_042_001;
@@ -50,6 +55,9 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly payments: PaymentsService,
     private readonly payouts: PayoutsService,
     private readonly trips: TripsService,
+    private readonly wallets: WalletsService,
+    private readonly topUps: TopUpsService,
+    private readonly community: CommunityService,
   ) {}
 
   onApplicationBootstrap() {
@@ -72,6 +80,9 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
     ['expire unpaid bookings', 0, () => this.expireBookings()],
     ['send refunds', 0, () => this.sendRefunds()],
     ['follow up money', 5 * MINUTE, () => this.followUpMoney()],
+    ['follow up top-ups', 5 * MINUTE, () => this.topUps.followUp(BATCH)],
+    ['expire wallet credit', HOUR, () => this.wallets.expireCredit(BATCH)],
+    ['raise risk flags', HOUR, () => this.community.raiseFlags()],
     ['close journeys', MINUTE, () => this.closeJourneys()],
     ['expire documents', HOUR, () => this.expireDocuments()],
     ['clean up', HOUR, () => this.cleanUp()],
@@ -251,6 +262,10 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
         .set({ status: 'expired', reason: 'A vehicle document has expired' })
         .where(and(eq(vehicles.status, 'approved'), inArray(vehicles.id, expired)))
         .returning();
+      await tx
+        .update(buses)
+        .set({ status: 'expired', reason: 'The insurance or roadworthiness has expired' })
+        .where(and(eq(buses.status, 'approved'), or(lt(buses.insuranceExpiresOn, today), lt(buses.roadworthinessExpiresOn, today))));
       for (const v of cars) {
         await this.notifier.notify(tx, v.ownerId, 'vehicle_status_changed', 'Vehicle document expired', `Upload a new document for your ${v.make} ${v.model}.`, {
           vehicleId: v.id,
@@ -261,6 +276,7 @@ export class Jobs implements OnApplicationBootstrap, OnApplicationShutdown {
 
   async cleanUp() {
     const q = this.db.orm;
+    await q.delete(adminSessions).where(lt(adminSessions.expiresAt, ago(30 * DAY)));
     await q.delete(otps).where(lt(otps.createdAt, ago(DAY)));
     await q.delete(refreshTokens).where(lt(refreshTokens.expiresAt, new Date()));
     await q.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, ago(DAY)));

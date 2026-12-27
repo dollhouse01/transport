@@ -8,34 +8,31 @@ import type {
 import { CurrentUser, type UserRow } from '../common/auth.js';
 import { isoDate, shape, text, uuid, uuidParam, valid } from '../common/validation.js';
 import { DriversService } from './drivers.service.js';
+import { identityFields, ninHasElevenDigits } from './identity.js';
 
 const verification = shape<SubmitDriverVerificationRequest>()(
   z
     .object({
-      dateOfBirth: isoDate,
-      identityType: z.enum(['nin', 'passport', 'voters_card']),
-      identityNumber: z.string().transform((v) => v.replace(/[\s-]/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{6,20}$/, 'Check this number')),
-      identityFileId: uuid,
+      ...identityFields,
       licenceNumber: text(30, 5),
       licenceExpiresOn: isoDate,
       licenceFileId: uuid,
-      selfieFileId: uuid,
+      identityCheckConsent: z.boolean().optional(),
     })
-    .refine((v) => v.identityType !== 'nin' || /^\d{11}$/.test(v.identityNumber), {
-      path: ['identityNumber'],
-      message: 'A NIN has 11 digits',
-    }),
+    .refine(...ninHasElevenDigits),
 );
+
+export const plateNumber = z
+  .string()
+  .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
+  .pipe(z.string().regex(/^[A-Z0-9]{5,9}$/, 'Check this plate number'));
 
 const vehicleBody = z.object({
   make: text(50),
   model: text(50),
   year: z.number().int().min(1990).max(new Date().getFullYear() + 1),
   colour: text(30),
-  plateNumber: z
-    .string()
-    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
-    .pipe(z.string().regex(/^[A-Z0-9]{5,9}$/, 'Check this plate number')),
+  plateNumber,
   capacity: z.number().int().min(1).max(14),
   documents: z
     .array(

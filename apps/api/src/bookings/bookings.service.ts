@@ -3,6 +3,7 @@ import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
 import type {
   Booking,
   BookingStatus,
+  CancelBookingRequest,
   CancellationPreview,
   CreateBookingRequest,
   DisputeRequest,
@@ -14,6 +15,7 @@ import type {
   ReviewRequest,
 } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
+import { KycService } from '../accounts/kyc.js';
 import { reviewView } from '../accounts/profile.service.js';
 import type { UserRow } from '../common/auth.js';
 import { route } from '../common/cities.js';
@@ -42,6 +44,7 @@ export class BookingsService {
     private readonly notifier: Notifier,
     private readonly realtime: Realtime,
     private readonly files: FilesService,
+    private readonly kyc: KycService,
   ) {}
 
   private async view(q: Queries, user: UserRow, booking: BookingRow): Promise<Booking> {
@@ -50,6 +53,7 @@ export class BookingsService {
 
   async create(user: UserRow, { tripId, seats }: CreateBookingRequest): Promise<Booking> {
     return this.db.withTrip(tripId, async (tx, trip) => {
+      await this.kyc.requireIfNeeded(tx, user.id);
       const booking = await this.lifecycle.createBooking(tx, trip, {
         passengerId: user.id,
         seats,
@@ -128,10 +132,10 @@ export class BookingsService {
     });
   }
 
-  async cancel(user: UserRow, id: string, reason: string): Promise<Booking> {
+  async cancel(user: UserRow, id: string, { reason, refundTo }: CancelBookingRequest): Promise<Booking> {
     return this.act(user, id, 'cancel', 'This booking can no longer be cancelled', async (tx, trip, booking) => {
       const terms = cancellationTerms(booking, trip, await this.settings.get(tx), await this.lifecycle.refundable(tx, booking));
-      const updated = await this.lifecycle.cancelBooking(tx, trip, booking, 'passenger', reason, terms.refund);
+      const updated = await this.lifecycle.cancelBooking(tx, trip, booking, 'passenger', reason, terms.refund, refundTo);
       await this.notifier.notify(
         tx,
         booking.driverId,

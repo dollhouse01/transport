@@ -36,10 +36,13 @@ export let base = '';
 export let sql: (query: string, params?: unknown[]) => Promise<any[]>;
 export let jobs: { runAll(): Promise<void> };
 
-export function useApp() {
+/** Starts the app on its own database; `setUp` runs once it is up. */
+export function useApp(setUp?: () => Promise<void>) {
   before(async () => {
     const { Db } = await import('../src/db/db.js');
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
+    const { config } = await import('../src/config.js');
+    assert.equal(config.DATABASE_URL, process.env.DATABASE_URL, 'a test file imported the app before the harness');
     await onServer(`create database ${database}`);
     const setup = new Db();
     await migrate(setup.orm, { migrationsFolder: './migrations' });
@@ -52,6 +55,7 @@ export function useApp() {
     const { pool } = app.get(Db);
     sql = async (query, params) => (await pool.query(query, params)).rows;
     jobs = app.get(Jobs);
+    await setUp?.();
   });
   after(async () => {
     await app?.close();
@@ -115,16 +119,18 @@ export async function upload(who: Caller, purpose: string): Promise<string> {
 }
 
 let plates = 100;
-export async function applyToDrive(who: Caller, capacity = 4) {
+let nins = 12345670001;
+export async function applyToDrive(who: Caller, capacity = 4, changes = {}) {
   await ok('POST', '/drivers/verification', who, {
     dateOfBirth: '1986-04-12',
     identityType: 'nin',
-    identityNumber: '12345678901',
+    identityNumber: String(nins++),
     identityFileId: await upload(who, 'identity'),
     licenceNumber: 'ABC12345',
     licenceExpiresOn: day(300),
     licenceFileId: await upload(who, 'licence'),
     selfieFileId: await upload(who, 'selfie'),
+    ...changes,
   });
   const paper = async (type: string) => ({ type, fileId: await upload(who, 'vehicle'), expiresOn: day(300) });
   const vehicle = await ok('POST', '/vehicles', who, {
@@ -209,5 +215,6 @@ export async function booksBalance() {
   const today = at(HOUR).slice(0, 10);
   const report = await ok('GET', `/admin/reconciliation?from=${today}&to=${today}`, await admin('finance'));
   assert.deepEqual(report.differences, []);
+  assert.deepEqual(report.walletDifferences, []);
   return report;
 }

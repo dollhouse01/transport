@@ -107,6 +107,7 @@ export async function bookingViews(
       feeKobo: b.feeKobo,
       totalKobo: b.totalKobo,
       refundedKobo: b.refundedKobo,
+      fromWalletKobo: b.walletBalanceKobo + b.walletCreditKobo,
       payBefore: UNPAID.includes(b.status) ? iso(b.payBefore) : null,
       boardingCode: showPaidDetails ? b.boardingCode : null,
       plateNumber: showPaidDetails ? plates.get(trip.vehicleId)!.plateNumber : null,

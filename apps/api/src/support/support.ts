@@ -3,6 +3,7 @@ import { and, desc, eq, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { CreateTicketRequest, Page, Ticket } from '../../contract/interride-api.js';
 import { FilesService } from '../accounts/files.service.js';
+import { Lifecycle } from '../bookings/lifecycle.js';
 import { CurrentUser, type UserRow } from '../common/auth.js';
 import { invalid, notFound } from '../common/errors.js';
 import { RateLimit } from '../common/rate-limit.js';
@@ -16,6 +17,7 @@ export class SupportService {
   constructor(
     private readonly db: Db,
     private readonly files: FilesService,
+    private readonly lifecycle: Lifecycle,
   ) {}
 
   async create(user: UserRow, input: CreateTicketRequest): Promise<Ticket> {
@@ -33,11 +35,11 @@ export class SupportService {
     } else if (tripId && !(await q.$count(trips, eq(trips.id, tripId)))) {
       throw invalid('tripId', 'Choose a trip');
     }
-    const [row] = await q
-      .insert(tickets)
-      .values({ ...input, tripId, userId: user.id, priority: input.category === 'incident' ? 'high' : 'normal' })
-      .returning();
-    return ticketView(row!);
+    return this.db.tx(async (tx) =>
+      ticketView(
+        await this.lifecycle.openTicket(tx, { ...input, tripId, userId: user.id, priority: input.category === 'incident' ? 'high' : 'normal' }),
+      ),
+    );
   }
 
   async list(user: UserRow, paging: Paging): Promise<Page<Ticket>> {

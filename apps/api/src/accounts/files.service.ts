@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import type { FilePurpose, FileRef } from '../../contract/interride-api.js';
 import { decrypt, encrypt } from '../common/crypto.js';
 import { invalid, notFound } from '../common/errors.js';
@@ -32,7 +32,7 @@ export class FilesService {
 
   private pathOf = (id: string) => join(config.UPLOAD_DIR, id);
 
-  async save(ownerId: string, purpose: FilePurpose, data: Buffer): Promise<FileRef> {
+  async save(ownerId: string | null, purpose: FilePurpose, data: Buffer): Promise<FileRef> {
     const mimeType = detectType(data);
     if (!mimeType) throw invalid('file', 'Upload a JPEG, PNG, WebP or PDF file');
     if (mimeType === 'application/pdf' && ['profile_photo', 'selfie'].includes(purpose)) {
@@ -61,17 +61,27 @@ export class FilesService {
     return decrypt(await readFile(this.pathOf(row.id)));
   }
 
+  /** Papers an admin uploaded. */
+  async requireCompanyPapers(ids: Record<string, string>) {
+    await this.require(ids, and(isNull(files.ownerId), eq(files.purpose, 'company')), 'Upload this file first, with POST /admin/files');
+  }
+
   /** `ids` maps request fields to file ids, so the error names the field. */
   async requireOwn(ownerId: string, ids: Record<string, string>, purposes: FilePurpose[]) {
+    await this.require(
+      ids,
+      and(eq(files.ownerId, ownerId), inArray(files.purpose, purposes)),
+      `Upload this file first, with purpose ${purposes.join(' or ')}`,
+    );
+  }
+
+  private async require(ids: Record<string, string>, where: SQL | undefined, message: string) {
     const wanted = Object.entries(ids);
     if (!wanted.length) return;
-    const rows = await this.db.orm
-      .select()
-      .from(files)
-      .where(and(eq(files.ownerId, ownerId), inArray(files.id, Object.values(ids)), inArray(files.purpose, purposes)));
+    const rows = await this.db.orm.select().from(files).where(and(where, inArray(files.id, Object.values(ids))));
     const found = new Set(rows.map((r) => r.id));
     for (const [field, id] of wanted) {
-      if (!found.has(id)) throw invalid(field, `Upload this file first, with purpose ${purposes.join(' or ')}`);
+      if (!found.has(id)) throw invalid(field, message);
     }
   }
 }

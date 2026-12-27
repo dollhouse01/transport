@@ -8,13 +8,14 @@ import type {
   VehicleDocumentInput,
   VehicleRequest,
 } from '../../contract/interride-api.js';
-import { encryptText } from '../common/crypto.js';
 import { ApiException, conflict, invalid, isDuplicate, notFound, wrongState } from '../common/errors.js';
 import { iso, isoOrNull, lagosDate } from '../common/time.js';
 import { fetchIn } from '../common/views.js';
 import { Db, type Queries } from '../db/db.js';
 import { driverProfiles, trips, vehicleDocuments, vehicles } from '../db/schema.js';
+import { ChecksService } from '../identity/checks.service.js';
 import { FilesService } from './files.service.js';
+import { identityColumns } from './identity.js';
 
 export type DriverProfileRow = typeof driverProfiles.$inferSelect;
 export type VehicleRow = typeof vehicles.$inferSelect;
@@ -32,6 +33,7 @@ export const verificationView = (p: DriverProfileRow | undefined): DriverVerific
   selfieFileId: p?.selfieFileId ?? null,
   submittedAt: p ? iso(p.submittedAt) : null,
   reviewedAt: p ? isoOrNull(p.reviewedAt) : null,
+  identityCheckConsentAt: p ? isoOrNull(p.identityCheckConsentAt) : null,
 });
 
 export async function vehicleViews(q: Queries, rows: VehicleRow[]): Promise<Vehicle[]> {
@@ -68,6 +70,7 @@ export class DriversService {
   constructor(
     private readonly db: Db,
     private readonly files: FilesService,
+    private readonly checks: ChecksService,
   ) {}
 
   private async profile(userId: string) {
@@ -87,27 +90,30 @@ export class DriversService {
     await this.files.requireOwn(userId, { licenceFileId: input.licenceFileId }, ['licence']);
     await this.files.requireOwn(userId, { selfieFileId: input.selfieFileId }, ['selfie']);
 
-    const { identityNumber, ...rest } = input;
+    const { identityNumber, identityCheckConsent, ...rest } = input;
     const values = {
       ...rest,
-      identityNumberEncrypted: encryptText(identityNumber),
-      identityLast4: identityNumber.slice(-4),
+      ...identityColumns(input.identityType, identityNumber),
+      identityCheckConsentAt: identityCheckConsent ? new Date() : null,
       status: 'pending' as const,
       reason: null,
       submittedAt: new Date(),
       reviewedAt: null,
       reviewedBy: null,
     };
-    const saved = await this.db.orm
-      .insert(driverProfiles)
-      .values({ userId, ...values })
-      .onConflictDoUpdate({
-        target: driverProfiles.userId,
-        set: values,
-        // An approved driver keeps their approval, and a suspended one cannot apply their way out.
-        setWhere: inArray(driverProfiles.status, ['pending', 'needs_update', 'rejected', 'expired']),
-      })
-      .returning();
+    const saved = await this.db.tx((tx) => {
+      tx.afterCommit(() => this.checks.runAutomatically('driver', userId));
+      return tx
+        .insert(driverProfiles)
+        .values({ userId, ...values })
+        .onConflictDoUpdate({
+          target: driverProfiles.userId,
+          set: values,
+          // An approved driver keeps their approval, and a suspended one cannot apply their way out.
+          setWhere: inArray(driverProfiles.status, ['pending', 'needs_update', 'rejected', 'expired']),
+        })
+        .returning();
+    });
     if (!saved.length) {
       throw wrongState('Your verification is already approved or suspended. Contact support to change it.');
     }

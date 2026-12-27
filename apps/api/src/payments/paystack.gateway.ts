@@ -146,7 +146,15 @@ export class PaystackGateway extends Gateway {
     if (!this.signed(body, headers)) return null;
     const { event, data } = JSON.parse(body.toString());
     if (event === 'charge.success') return { kind: 'charge', paymentReference: data.reference };
-    if (event === 'charge.dispute.create') return { kind: 'chargeback', paymentReference: data.transaction.reference };
+    if (event === 'charge.dispute.create') {
+      const due = new Date(data.dueAt ?? data.due_at ?? NaN);
+      return {
+        kind: 'chargeback',
+        paymentReference: data.transaction.reference,
+        reason: data.category ?? data.message ?? null,
+        respondBy: Number.isNaN(due.getTime()) ? null : due,
+      };
+    }
     if (event.startsWith('refund.')) return { kind: 'refund', paymentReference: data.transaction_reference };
     if (event.startsWith('transfer.')) return { kind: 'transfer', transferReference: data.reference };
     return { kind: 'other' };

@@ -21,13 +21,13 @@ import { Idempotent } from '../common/idempotency.js';
 import { naira } from '../common/notify.js';
 import { RateLimit } from '../common/rate-limit.js';
 import { pageQuery, type Paging, shape, text, uuid, valid } from '../common/validation.js';
-import { config } from '../config.js';
-import { Gateway } from './gateway.js';
+import { TopUpsService } from '../wallets/top-ups.service.js';
+import { client, Gateway } from './gateway.js';
 import { PaymentsService } from './payments.service.js';
 import { PayoutsService } from './payouts.service.js';
 import { SandboxGateway } from './sandbox.gateway.js';
 
-const initialize = shape<InitializePaymentRequest>()(z.object({ bookingId: uuid }));
+const initialize = shape<InitializePaymentRequest>()(z.object({ bookingId: uuid, useWallet: z.boolean().optional(), client }));
 const bankAccount = shape<BankAccountRequest>()(
   z.object({ bankCode: text(20), accountNumber: z.string().trim().regex(/^\d{10}$/, 'An account number has 10 digits') }),
 );
@@ -38,12 +38,13 @@ export class PaymentsController {
     private readonly payments: PaymentsService,
     private readonly payouts: PayoutsService,
     private readonly gateway: Gateway,
+    private readonly topUps: TopUpsService,
   ) {}
 
   @Post('payments/initialize')
   @UseInterceptors(Idempotent)
   initialize(@CurrentUser() user: UserRow, @Body(valid(initialize)) body: InitializePaymentRequest) {
-    return this.payments.initialize(user, body.bookingId);
+    return this.payments.initialize(user, body);
   }
 
   /** An error here makes the gateway send the event again later, which is what we want. */
@@ -54,9 +55,16 @@ export class PaymentsController {
   async webhook(@Req() req: RawBodyRequest<Request>) {
     const hint = this.gateway.readWebhook(req.rawBody ?? Buffer.alloc(0), req.headers);
     if (!hint) throw new ApiException(401, 'UNAUTHENTICATED', 'Bad signature');
-    if (hint.kind === 'charge') await this.payments.check(hint.paymentReference);
+    // Each of these ignores a reference that is not its own.
+    if (hint.kind === 'charge') {
+      await this.payments.check(hint.paymentReference);
+      await this.topUps.check(hint.paymentReference);
+    }
     if (hint.kind === 'refund') await this.payments.checkRefundsOf(hint.paymentReference);
-    if (hint.kind === 'chargeback') await this.payments.chargeback(hint.paymentReference);
+    if (hint.kind === 'chargeback') {
+      await this.payments.chargeback(hint);
+      await this.topUps.chargeback(hint.paymentReference);
+    }
     if (hint.kind === 'transfer') await this.payouts.check(hint.transferReference);
     return { received: true };
   }
@@ -101,6 +109,7 @@ export class SandboxController {
   constructor(
     private readonly gateway: Gateway,
     private readonly payments: PaymentsService,
+    private readonly topUps: TopUpsService,
   ) {}
 
   private async charge(reference: string) {
@@ -127,7 +136,8 @@ export class SandboxController {
     const paid = body.outcome === 'success';
     await sandbox.finish(charge.reference, paid ? 'success' : 'failed');
     await this.payments.check(charge.reference);
-    const url = `${config.PAYMENT_RETURN_URL}${config.PAYMENT_RETURN_URL.includes('?') ? '&amp;' : '?'}reference=${charge.reference}`;
+    await this.topUps.check(charge.reference);
+    const url = charge.returnUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
     res
       .type('html')
       .send(page(`<h1>${paid ? 'Paid' : 'Payment failed'}</h1><a class="button" href="${url}">Return to InterRide</a>`, `<meta http-equiv="refresh" content="1;url=${url}">`));

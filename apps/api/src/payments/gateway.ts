@@ -1,5 +1,8 @@
 import type { IncomingHttpHeaders } from 'node:http';
+import { z } from 'zod';
 import type { Bank, Kobo } from '../../contract/interride-api.js';
+import { ApiException } from '../common/errors.js';
+import { config } from '../config.js';
 
 export interface ChargeResult {
   status: 'pending' | 'success' | 'failed' | 'reversed';
@@ -16,7 +19,8 @@ export interface MoveResult {
 
 /** A webhook is only a hint to look: what it says is always checked with the gateway itself. */
 export type WebhookHint =
-  | { kind: 'charge' | 'refund' | 'chargeback'; paymentReference: string }
+  | { kind: 'charge' | 'refund'; paymentReference: string }
+  | { kind: 'chargeback'; paymentReference: string; reason: string | null; respondBy: Date | null }
   | { kind: 'transfer'; transferReference: string }
   | { kind: 'other' };
 
@@ -28,6 +32,19 @@ export class GatewayError extends Error {
   ) {
     super(message);
   }
+}
+
+export function gatewayFailure(error: unknown, what: string): never {
+  if (!(error instanceof GatewayError)) throw error;
+  throw new ApiException(502, 'PAYMENT_GATEWAY_ERROR', `${what} Please try again.`);
+}
+
+export const client = z.enum(['app', 'web']).optional();
+
+/** Where checkout sends the customer afterwards. */
+export function returnUrl(client: 'app' | 'web' | undefined, reference: string): string {
+  const base = client === 'web' ? config.WEB_PAYMENT_RETURN_URL : config.PAYMENT_RETURN_URL;
+  return `${base}${base.includes('?') ? '&' : '?'}reference=${reference}`;
 }
 
 export abstract class Gateway {

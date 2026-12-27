@@ -20,6 +20,7 @@ import type { TripRow, Tx } from '../db/db.js';
 import {
   bookingEvents,
   bookings,
+  chargebacks,
   driverProfiles,
   negotiations,
   payments,
@@ -30,7 +31,8 @@ import {
   users,
   vehicles,
 } from '../db/schema.js';
-import { Realtime } from '../realtime/realtime.js';
+import { AdminRealtime, Realtime } from '../realtime/realtime.js';
+import { WalletsService } from '../wallets/wallets.service.js';
 
 export type BookingRow = typeof bookings.$inferSelect;
 export type NegotiationRow = typeof negotiations.$inferSelect;
@@ -38,6 +40,8 @@ export type PaymentRow = typeof payments.$inferSelect;
 export type EventActor = BookingEvent['actor'];
 
 export const UNPAID: BookingStatus[] = ['awaiting_payment', 'payment_processing'];
+/** On a refund that waits for the bank's decision on a chargeback. */
+export const HELD_FOR_BANK = 'The bank has an open chargeback on this payment';
 /** Bookings whose seats count in `trips.seatsTaken` before the journey starts. */
 export const HOLDING: BookingStatus[] = [...UNPAID, 'confirmed', 'checked_in'];
 
@@ -51,6 +55,8 @@ export class Lifecycle {
     private readonly settings: SettingsService,
     private readonly notifier: Notifier,
     private readonly realtime: Realtime,
+    private readonly admins: AdminRealtime,
+    private readonly wallets: WalletsService,
   ) {}
 
   async updateTrip(tx: Tx, trip: TripRow, changes: Partial<TripRow>) {
@@ -179,6 +185,7 @@ export class Lifecycle {
   }
 
   async expireBooking(tx: Tx, trip: TripRow, booking: BookingRow) {
+    await this.wallets.setBookingPart(tx, booking, 0);
     await this.setBooking(tx, booking, 'system', { status: 'expired' }, 'Not paid in time');
     await this.releaseSeats(tx, trip, booking);
     await this.notifier.notify(
@@ -227,19 +234,67 @@ export class Lifecycle {
     };
   }
 
-  /** Queues a refund. The job sends it to the gateway after this transaction is saved. */
-  async queueRefund(tx: Tx, payment: PaymentRow, amount: { fareKobo: Kobo; feeKobo: Kobo }, reason: string) {
-    const amountKobo = amount.fareKobo + amount.feeKobo;
-    if (amountKobo <= 0) return;
-    await tx.insert(refunds).values({
-      reference: `rf-${readableCode(16).toLowerCase()}`,
-      paymentId: payment.id,
-      bookingId: payment.bookingId,
-      amountKobo,
-      feeKobo: amount.feeKobo,
-      reason,
-    });
+  async refundableTotal(tx: Tx, booking: BookingRow): Promise<Kobo> {
+    const { fareKobo, feeKobo } = await this.refundable(tx, booking);
+    return fareKobo + feeKobo;
+  }
+
+  /**
+   * Queues a refund; the job sends it after this transaction is saved. The card's part goes first and
+   * the wallet's part last, each back to where it came from unless `to` is "wallet". False when there
+   * was nothing to give back, which includes a payment the bank has already taken back.
+   */
+  async queueRefund(
+    tx: Tx,
+    booking: BookingRow,
+    payment: PaymentRow,
+    amount: { fareKobo: Kobo; feeKobo: Kobo },
+    reason: string,
+    to: 'original' | 'wallet' = 'original',
+  ): Promise<boolean> {
+    const total = amount.fareKobo + amount.feeKobo;
+    if (total <= 0) return false;
+    const [given] = await tx
+      .select({
+        card: sql<number>`coalesce(sum(${refunds.amountKobo}) filter (where ${refunds.source} = 'gateway'), 0)`.mapWith(Number),
+        balance: sql<number>`coalesce(sum(${refunds.amountKobo} - ${refunds.creditKobo}) filter (where ${refunds.source} = 'wallet'), 0)`.mapWith(Number),
+      })
+      .from(refunds)
+      .where(eq(refunds.paymentId, payment.id));
+    const card = Math.min(total, payment.gateway === 'wallet' ? 0 : payment.amountKobo - given!.card);
+    const wallet = total - card;
+    const cardFee = Math.min(amount.feeKobo, card);
+    const [bank] = await tx
+      .select()
+      .from(chargebacks)
+      .where(and(eq(chargebacks.paymentId, payment.id), ne(chargebacks.status, 'won')));
+    const row = () => ({ reference: `rf-${readableCode(16).toLowerCase()}`, paymentId: payment.id, bookingId: booking.id, reason });
+    const rows: (typeof refunds.$inferInsert)[] = [];
+    if (card > 0 && bank?.status !== 'lost') {
+      rows.push({
+        ...row(),
+        amountKobo: card,
+        feeKobo: cardFee,
+        destination: to,
+        // Paying now and losing the dispute later would pay the passenger twice.
+        ...(bank && { status: 'needs_review' as const, failureReason: HELD_FOR_BANK }),
+      });
+    }
+    if (wallet > 0) {
+      rows.push({
+        ...row(),
+        amountKobo: wallet,
+        feeKobo: amount.feeKobo - cardFee,
+        source: 'wallet',
+        destination: 'wallet',
+        // Their own money first, gifted credit last.
+        creditKobo: wallet - Math.min(wallet, booking.walletBalanceKobo - given!.balance),
+      });
+    }
+    if (!rows.length) return false;
+    await tx.insert(refunds).values(rows);
     await tx.update(payments).set({ status: 'refund_pending' }).where(eq(payments.id, payment.id));
+    return true;
   }
 
   /**
@@ -266,10 +321,11 @@ export class Lifecycle {
     actor: EventActor,
     reason: string,
     refund: { fareKobo: Kobo; feeKobo: Kobo },
+    refundTo?: 'original' | 'wallet',
   ): Promise<BookingRow> {
     const { payment } = await this.refundable(tx, booking);
-    const owesRefund = payment !== undefined && refund.fareKobo + refund.feeKobo > 0;
-    if (owesRefund) await this.queueRefund(tx, payment, refund, reason);
+    if (!payment) await this.wallets.setBookingPart(tx, booking, 0);
+    const owesRefund = payment !== undefined && (await this.queueRefund(tx, booking, payment, refund, reason, refundTo));
     const updated = await this.setBooking(
       tx,
       booking,
@@ -315,6 +371,10 @@ export class Lifecycle {
     }
   }
 
+  announceTicket(tx: Tx, { id, category, priority, subject }: typeof tickets.$inferSelect) {
+    tx.afterCommit(() => this.admins.send('tickets', 'ticket.created', { ticketId: id, category, priority, subject }));
+  }
+
   async openTicket(
     tx: Tx,
     input: {
@@ -331,6 +391,7 @@ export class Lifecycle {
     },
   ) {
     const [row] = await tx.insert(tickets).values(input).returning();
+    this.announceTicket(tx, row!);
     return row!;
   }
 

@@ -6,27 +6,28 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { jwtVerify, SignJWT } from 'jose';
 import type { AdminRole } from '../../contract/interride-api.js';
+import { requestActor } from './actor.js';
 import { config } from '../config.js';
 import { Db } from '../db/db.js';
-import { admins, users } from '../db/schema.js';
+import { admins, adminSessions, users } from '../db/schema.js';
 import { ApiException, forbidden } from './errors.js';
-import { HOUR, inFuture, MINUTE } from './time.js';
+import { ago, HOUR, inFuture, MINUTE } from './time.js';
 
 export type UserRow = typeof users.$inferSelect;
 export type AdminRow = typeof admins.$inferSelect;
 type Audience = 'app' | 'admin';
-type AuthedRequest = Request & { user?: UserRow; admin?: AdminRow };
+type AuthedRequest = Request & { user?: UserRow; admin?: AdminRow; adminSessionId?: string };
 
 const secret = new TextEncoder().encode(config.JWT_SECRET);
-const LIFETIME: Record<Audience, number> = { app: 15 * MINUTE, admin: 8 * HOUR };
+export const LIFETIME: Record<Audience, number> = { app: 15 * MINUTE, admin: 8 * HOUR };
 
-export async function signAccessToken(subject: string, audience: Audience) {
+export async function signAccessToken(subject: string, audience: Audience, sessionId?: string) {
   const expiresAt = inFuture(LIFETIME[audience]);
-  const token = await new SignJWT()
+  const token = await new SignJWT({ sid: sessionId })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(subject)
     .setAudience(audience)
@@ -41,7 +42,7 @@ const unauthenticated = () => new ApiException(401, 'UNAUTHENTICATED', 'Please s
 async function verify(token: string | undefined, audience: Audience) {
   try {
     const { payload } = await jwtVerify(token ?? '', secret, { audience, algorithms: ['HS256'] });
-    return { id: payload.sub!, issuedAt: payload.iat! };
+    return { id: payload.sub!, sessionId: payload.sid as string | undefined };
   } catch {
     throw unauthenticated();
   }
@@ -51,35 +52,49 @@ const bearer = (req: Request) => /^Bearer (.+)$/i.exec(req.headers.authorization
 
 export type AdminArea =
   | 'any'
+  /** An admin's own account. */
+  | 'self'
   | 'users'
   | 'verification'
   | 'operations'
   | 'tickets'
   | 'money'
+  /** Asking for a wallet change, which finance then approves. */
+  | 'wallet_requests'
+  | 'reviews'
   | 'settings'
   | 'super';
 
 /** super_admin has everything and is not listed. */
-const READ: Record<AdminArea, AdminRole[]> = {
+export const READ: Record<AdminArea, AdminRole[]> = {
   any: ['verifier', 'support', 'finance'],
+  self: ['verifier', 'support', 'finance'],
   users: ['verifier', 'support', 'finance'],
   verification: ['verifier', 'support'],
   operations: ['verifier', 'support', 'finance'],
   tickets: ['support', 'finance'],
   money: ['support', 'finance'],
+  wallet_requests: ['support', 'finance'],
+  reviews: ['verifier', 'support'],
   settings: ['verifier', 'support', 'finance'],
   super: [],
 };
-const WRITE: Record<AdminArea, AdminRole[]> = {
+export const WRITE: Record<AdminArea, AdminRole[]> = {
   any: [],
+  self: ['verifier', 'support', 'finance'],
   users: ['support'],
   verification: ['verifier'],
   operations: ['support'],
   tickets: ['support'],
   money: ['finance'],
+  wallet_requests: ['support', 'finance'],
+  reviews: ['support'],
   settings: [],
   super: [],
 };
+
+export const allows = (admin: AdminRow, area: AdminArea, right: typeof READ = READ) =>
+  admin.role === 'super_admin' || right[area].includes(admin.role);
 
 const ACCESS = 'access';
 type Access = { kind: 'public' } | { kind: 'admin'; area: AdminArea };
@@ -103,16 +118,25 @@ export class AuthGuard implements CanActivate {
 
     if (access?.kind === 'public') {
       if (bearer(req)) req.user = await this.user(bearer(req)).catch(() => undefined);
+      this.actAs('user', req.user);
       return true;
     }
     if (access?.kind === 'admin') {
-      req.admin = await this.admin(bearer(req));
-      const allowed = (req.method === 'GET' ? READ : WRITE)[access.area];
-      if (req.admin.role !== 'super_admin' && !allowed.includes(req.admin.role)) throw forbidden();
+      const { admin, sessionId } = await this.admin(bearer(req));
+      req.admin = admin;
+      req.adminSessionId = sessionId;
+      if (!allows(admin, access.area, req.method === 'GET' ? READ : WRITE)) throw forbidden();
+      this.actAs('admin', admin);
       return true;
     }
     req.user = await this.user(bearer(req));
+    this.actAs('user', req.user);
     return true;
+  }
+
+  private actAs(type: 'user' | 'admin', who: { id: string } | undefined) {
+    const store = requestActor.getStore();
+    if (store && who) Object.assign(store, { type, id: who.id });
   }
 
   async user(token: string | undefined): Promise<UserRow> {
@@ -125,12 +149,21 @@ export class AuthGuard implements CanActivate {
     return user;
   }
 
-  private async admin(token: string | undefined): Promise<AdminRow> {
-    const { id, issuedAt } = await verify(token, 'admin');
-    const [admin] = await this.db.orm.select().from(admins).where(eq(admins.id, id));
-    // A new password ends older sign-ins. Tokens only carry whole seconds.
-    if (!admin?.active || issuedAt < Math.floor(admin.passwordChangedAt.getTime() / 1000)) throw unauthenticated();
-    return admin;
+  async admin(token: string | undefined): Promise<{ admin: AdminRow; sessionId: string }> {
+    const { id, sessionId } = await verify(token, 'admin');
+    if (!sessionId) throw unauthenticated();
+    const [found] = await this.db.orm
+      .select({ admin: admins, session: adminSessions })
+      .from(adminSessions)
+      .innerJoin(admins, eq(admins.id, adminSessions.adminId))
+      .where(
+        and(eq(adminSessions.id, sessionId), eq(admins.id, id), isNull(adminSessions.revokedAt), gt(adminSessions.expiresAt, new Date())),
+      );
+    if (!found?.admin.active) throw unauthenticated();
+    if (found.session.lastSeenAt < ago(MINUTE)) {
+      await this.db.orm.update(adminSessions).set({ lastSeenAt: new Date() }).where(eq(adminSessions.id, sessionId));
+    }
+    return { admin: found.admin, sessionId };
   }
 }
 
@@ -142,8 +175,9 @@ export const OptionalUser = createParamDecorator((_: unknown, ctx: ExecutionCont
 export interface Actor {
   admin: AdminRow;
   ip: string | null;
+  sessionId?: string;
 }
 export const CurrentAdmin = createParamDecorator((_: unknown, ctx: ExecutionContext): Actor => {
   const req = request(ctx);
-  return { admin: req.admin!, ip: req.ip ?? null };
+  return { admin: req.admin!, ip: req.ip ?? null, sessionId: req.adminSessionId };
 });

@@ -1,4 +1,4 @@
-# InterRide API, v1
+# InterRide API, v1.1
 
 Types for every request and reply are in [`interride-api.ts`](interride-api.ts). Copy that file into your client; it has no imports and no runtime code.
 
@@ -7,7 +7,7 @@ Types for every request and reply are in [`interride-api.ts`](interride-api.ts).
 - Bodies are JSON, except `POST /files`.
 - Success is 200, or 201 for a `POST` that creates something. `—` below means 204 with no body.
 - Errors are always `ApiError`. Use `error.code` in code and `error.message` on screen. Status: 400 validation, 401 sign in again (refresh first), 403 not allowed, 404 not found **or not yours**, 409 the current state does not allow it, 429 too many tries, 502 payment gateway trouble.
-- `POST /bookings`, `/negotiations`, `/negotiations/:id/offers`, `/negotiations/:id/accept` and `/payments/initialize` accept an `Idempotency-Key` header (any unique text up to 100 characters). Send the same key when retrying after a lost connection, and you get the first reply again instead of a second booking.
+- `POST /bookings`, `/wallet/top-ups`, `/negotiations`, `/negotiations/:id/offers`, `/negotiations/:id/accept` and `/payments/initialize` accept an `Idempotency-Key` header (any unique text up to 100 characters). Send the same key when retrying after a lost connection, and you get the first reply again instead of a second booking.
 
 ## Public
 
@@ -49,6 +49,26 @@ An access token lasts 15 minutes and a refresh token 30 days. A refresh token wo
 | `POST /support/tickets` | `CreateTicketRequest` | `Ticket` |
 | `GET /support/tickets` | `PageQuery` | `Page<Ticket>` |
 | `GET /support/tickets/:id` | | `Ticket` |
+
+## Identity check (KYC) for passengers
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /kyc` | | `CustomerKyc` |
+| `POST /kyc` | `SubmitKycRequest` | `CustomerKyc`; resubmitting sends it back to `pending` |
+
+Optional unless `PublicConfig.customerKycRequired` is on. Then offers and bookings answer 403 `KYC_REQUIRED` until it is approved. An approved driver counts as approved here too.
+
+## Wallet
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /wallet` | `PageQuery` | `MyWallet` |
+| `POST /wallet/redeem` | `RedeemRequest` | `MyWallet`; a promotion code, once per customer |
+| `POST /wallet/top-ups` | `TopUpRequest` | `TopUpResponse`; 409 `WALLET_TOP_UPS_OFF` unless `walletTopUpsEnabled` |
+| `GET /wallet/top-ups/:reference` | | `TopUp`; asks the gateway when still pending |
+
+Send `useWallet: true` to `POST /payments/initialize` to spend credit first, then balance. When that covers everything the booking is confirmed at once and `checkoutUrl` is empty. Otherwise the card pays the rest, and if the booking lapses unpaid the wallet gets its part back. A refund gives back the card's part first and the wallet's part last, each to where it came from, unless the passenger asks for `refundTo: "wallet"`.
 
 ## Drivers and vehicles
 
@@ -108,7 +128,7 @@ Each offer expires after `offerExpiryMinutes`, or at departure if that is sooner
 | `POST /bookings` | `CreateBookingRequest` | `Booking`, at the listed fare |
 | `GET /bookings/:id` | | `Booking` |
 | `GET /bookings/:id/cancellation` | | `CancellationPreview` |
-| `POST /bookings/:id/cancel` | `ReasonRequest` | `Booking`; passenger, before the trip starts |
+| `POST /bookings/:id/cancel` | `CancelBookingRequest` | `Booking`; passenger, before the trip starts |
 | `POST /bookings/:id/check-in` | `CheckInRequest` | `Booking`; driver |
 | `POST /bookings/:id/no-show` | | `Booking`; driver, after departure plus the grace period |
 | `POST /bookings/:id/confirm-arrival` | | `Booking`; passenger |
@@ -136,7 +156,7 @@ The journey is completed when the driver has completed the trip and the passenge
 | `GET /payments/:reference` | | `Payment`; asks the gateway when still pending |
 | `POST /payments/webhook` | from the gateway | |
 
-After checkout the browser goes to `PAYMENT_RETURN_URL?reference=…` (default `interride://payment`). Then poll `GET /payments/:reference`, or wait for `booking.updated`. Without Paystack keys, development uses the `sandbox` gateway: the same flow with a local page that has Pay and Fail buttons.
+After checkout the browser goes to `PAYMENT_RETURN_URL?reference=…` (default `interride://payment`), or with `client: "web"` to `WEB_PAYMENT_RETURN_URL?reference=…` (default `http://localhost:3000/payment`). Then poll `GET /payments/:reference`, or wait for `booking.updated`. Without Paystack keys, development uses the `sandbox` gateway: the same flow with a local page that has Pay and Fail buttons.
 
 ## Realtime
 
@@ -148,55 +168,170 @@ All under `/admin`, with an admin token. **R** reads and **W** changes; `super_a
 
 | Area | verifier | support | finance |
 |---|---|---|---|
-| Overview, analytics, trips, negotiations, bookings | R | R | R |
-| Users | R | R W | R |
-| Driver and vehicle verification, files | R W | R | |
-| Cancel trip, resolve dispute, tickets | | R W | tickets R |
-| Payments, refunds, settlements, ledger | | R | R W |
+| Overview, analytics, search, trips, tracker, negotiations, bookings | R | R | R |
+| Users, customer and driver lists, record notes | R | R W | R |
+| KYC, driver and vehicle decisions, companies, buses, terminals, schedules, expiring documents, risk flags, files | R W | R | |
+| Cancel trip, resolve dispute, tickets, hide reviews, announcements | reviews R | R W | tickets R |
+| Payments, refunds, chargebacks, settlements, ledger, wallets, approvals, promotions | | R; may ask for a wallet change | R W |
 | Settings | R | R | R |
-| Admins, audit log, settings changes | | | |
+| Admins, sessions, audit log, change log, settings changes | | | |
+
+`GET /admin/roles` gives the same as data. Exports need the right to read the list.
+
+### Signing in and administrators
 
 | Endpoint | Request | Reply |
 |---|---|---|
-| `POST /admin/auth/login` | `AdminLoginRequest` | `AdminSession` |
+| `POST /admin/auth/login` | `AdminLoginRequest` | `AdminSession`; 403 `TWO_STEP_REQUIRED` or `TWO_STEP_INVALID` when the admin uses two-step sign-in |
+| `POST /admin/auth/logout` | | —; ends this sign-in only |
 | `GET /admin/me` | | `Admin` |
+| `POST /admin/me/two-step` | | `TwoStepSetup`; not on until confirmed |
+| `POST /admin/me/two-step/confirm` | `{ code }` | `Admin` |
+| `POST /admin/me/two-step/off` | `{ code }` | `Admin` |
+| `GET /admin/roles` | | `RoleInfo[]` |
+| `GET /admin/admins` | `PageQuery` | `Page<Admin>` |
+| `POST /admin/admins` | `CreateAdminRequest` | `Admin` |
+| `PATCH /admin/admins/:id` | `UpdateAdminRequest` | `Admin` |
+| `GET /admin/admins/:id/sessions` | | `AdminSessionRow[]`, the live ones |
+| `POST /admin/admins/:id/sign-out` | | —; ends every sign-in of that admin |
+| `GET /admin/audit` | `AdminListQuery` + `adminId?`, `targetId?`, `action?`, `from?`, `to?` | `Page<AuditEntry>`: what admins did, and private documents they opened |
+| `GET /admin/changes` | `PageQuery` + `recordType?`, `recordId?`, `actorId?`, `from?`, `to?` | `Page<ChangeEntry>`: what records changed, by anyone |
+| `GET /admin/settings` | | `Settings` |
+| `PATCH /admin/settings` | `Partial<Settings>` | `Settings` |
+
+### Overview and analytics
+
+| Endpoint | Request | Reply |
+|---|---|---|
 | `GET /admin/overview` | | `AdminOverview` |
+| `GET /admin/search` | `q` | `SearchHit[]`, at most 20 |
 | `GET /admin/analytics` | `from`, `to` (dates) | `Analytics` |
+| `GET /admin/analytics/advanced` | `from`, `to` | `AdvancedAnalytics` |
+| `GET /admin/exports/:list` | the list's own filters | a CSV file of up to 10,000 rows. `list`: `customers`, `drivers`, `bookings`, `trips`, `payments`, `settlements`, `ledger`, `wallet-entries`. Written to the audit log |
+
+### People
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /admin/customers` | `AdminListQuery` + `kycStatus?`, `sort?: "newest" \| "spent" \| "bookings" \| "last_booking"` | `Page<CustomerRow>`; everyone who is not only a driver |
+| `GET /admin/drivers` | `AdminListQuery` + `driverStatus?`, `companyId?`, `sort?: "newest" \| "trips" \| "rating" \| "earned"` | `Page<DriverRow>`; everyone who applied to drive |
 | `GET /admin/users` | `AdminListQuery` + `driverStatus?`, `drivers?: boolean` (true: everyone who ever applied to drive) | `Page<AdminUserRow>`; `status` is active or suspended |
 | `GET /admin/users/:id` | | `AdminUserDetail` |
 | `POST /admin/users/:id/suspend` | `ReasonRequest` | `AdminUserDetail` |
 | `POST /admin/users/:id/reactivate` | | `AdminUserDetail` |
 | `POST /admin/users/:id/driver-decision` | `VerificationDecisionRequest` | `AdminUserDetail` |
-| `GET /admin/vehicles` | `AdminListQuery` | `Page<AdminVehicle>` |
+| `GET /admin/users/:id/notes` | | `RecordNote[]`, newest first |
+| `POST /admin/users/:id/notes` | `{ body }` | `RecordNote[]` |
+| `GET /admin/vehicles` | `AdminListQuery` | `Page<AdminVehicle>`; private cars. Buses are below |
 | `GET /admin/vehicles/:id` | | `AdminVehicle` |
 | `POST /admin/vehicles/:id/decision` | `VerificationDecisionRequest` | `AdminVehicle` |
+| `GET /admin/risk-flags` | `AdminListQuery` + `kind?`, `userId?` | `Page<RiskFlag>` |
+| `POST /admin/risk-flags/:id/decision` | `{ status: "cleared" \| "confirmed", note }` | `RiskFlag` |
+
+### KYC
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /admin/kyc` | `AdminListQuery` + `subjectType?`, `assignedTo?` (an admin's id or `none`) | `Page<KycCase>`, longest waiting first |
+| `GET /admin/kyc/:id` | | `KycCaseDetail` |
+| `POST /admin/kyc/:id/checks` | `RunCheckRequest` | `KycCaseDetail`; 409 `CONSENT_REQUIRED` when the person has not agreed |
+| `POST /admin/kyc/:id/assign` | `AssignRequest` | `KycCaseDetail` |
+| `POST /admin/kyc/:id/decision` | `VerificationDecisionRequest` | `KycCaseDetail`; a driver's is the same as `driver-decision` |
+| `POST /admin/files` | multipart `file` | `FileRef`; for company papers |
 | `GET /admin/files/:id` | | the file; every view is written to the audit log |
+
+A check never decides anything: an admin does. `unavailable` means the provider gave no answer, so try again later. The full NIN is never shown to anyone. Until a real provider is connected the `test` one answers by the last four digits of the number: 0000 not found, 1111 mismatch, 9999 unavailable, anything else passed.
+
+### Companies, buses and terminals
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /admin/companies` | `AdminListQuery` + `cityId?` | `Page<Company>` |
+| `POST /admin/companies` | `CompanyRequest` | `CompanyDetail`, `pending` |
+| `GET /admin/companies/:id` | | `CompanyDetail` |
+| `PATCH /admin/companies/:id` | `Partial<CompanyRequest>` | `CompanyDetail`; a new name, RC number or paper sends it back to `pending` |
+| `POST /admin/companies/:id/drivers` | `{ userId }` | `CompanyDetail`; the person must have applied to drive |
+| `DELETE /admin/companies/:id/drivers/:userId` | | `CompanyDetail` |
+| `GET /admin/buses` | `AdminListQuery` + `companyId?`, `service?` | `Page<Bus>`; `status` is the verification |
+| `POST /admin/buses` | `BusRequest` | `Bus` |
+| `GET /admin/buses/:id` | | `Bus` |
+| `PATCH /admin/buses/:id` | `UpdateBusRequest` | `Bus` |
+| `POST /admin/buses/:id/decision` | `VerificationDecisionRequest` | `Bus` |
+| `GET /admin/terminals` | `AdminListQuery` + `cityId?`, `companyId?` | `Page<Terminal>`; `status` is active or closed |
+| `POST /admin/terminals` | `TerminalRequest` | `Terminal` |
+| `GET /admin/terminals/:id` | | `Terminal` |
+| `PATCH /admin/terminals/:id` | `Partial<TerminalRequest>` | `Terminal` |
+| `GET /admin/schedules` | `AdminListQuery` + `companyId?`, `terminalId?`, `day?` | `Page<Schedule>`; `status` is active or paused |
+| `POST /admin/schedules` | `ScheduleRequest` | `Schedule` |
+| `PATCH /admin/schedules/:id` | `Partial<ScheduleRequest>` | `Schedule` |
+| `DELETE /admin/schedules/:id` | | — |
+| `GET /admin/expiring` | `PageQuery` + `days?` (30), `kind?` | `Page<ExpiringDocument>` |
+
+These are records and timetables. No bus seat is sold through them yet.
+
+### Trips, tracking and bookings
+
+| Endpoint | Request | Reply |
+|---|---|---|
+| `GET /admin/tracker` | | `TrackedTrip[]`: under way, or due to leave within 2 hours or late |
+| `GET /admin/tracker/:tripId/trail` | | `Trail`; every view is written to the audit log |
 | `GET /admin/trips` | `AdminListQuery` + `driverId?`, `from?`, `to?` | `Page<AdminTrip>` |
 | `GET /admin/trips/:id` | | `AdminTripDetail` |
+| `GET /admin/trips/:id/timeline` | | `TimelineEntry[]` |
 | `POST /admin/trips/:id/cancel` | `ReasonRequest` | `AdminTripDetail` |
 | `GET /admin/negotiations` | `AdminListQuery` + `tripId?`, `userId?` | `Page<AdminNegotiation>` |
 | `GET /admin/negotiations/:id` | | `AdminNegotiation` |
 | `GET /admin/bookings` | `AdminListQuery` + `tripId?`, `userId?` | `Page<AdminBooking>` |
 | `GET /admin/bookings/:id` | | `AdminBookingDetail` |
+| `GET /admin/bookings/:id/timeline` | | `TimelineEntry[]`: offers, payments, journey, refunds, payout, tickets, reviews |
 | `POST /admin/bookings/:id/resolve-dispute` | `ResolveDisputeRequest` | `AdminBookingDetail`; for `disputed` and `no_show` |
+| `GET /admin/reviews` | `AdminListQuery` + `userId?`, `maxRating?` | `Page<AdminReview>`; `status` is visible or hidden |
+| `POST /admin/reviews/:id/hide` | `ReasonRequest` | `AdminReview` |
+| `POST /admin/reviews/:id/show` | | `AdminReview` |
+
+Live updates: Socket.IO namespace `/admin-realtime`, events in `AdminRealtimeEvents`.
+
+### Money
+
+| Endpoint | Request | Reply |
+|---|---|---|
 | `GET /admin/payments` | `AdminListQuery` | `Page<AdminPayment>` |
+| `GET /admin/payments/summary` | `from`, `to` | `PaymentsSummary` |
 | `GET /admin/payments/:id` | | `AdminPaymentDetail` |
-| `POST /admin/payments/:id/refund` | `AdminRefundRequest` | `AdminPaymentDetail` |
+| `POST /admin/payments/:id/refund` | `AdminRefundRequest` | `AdminPaymentDetail`; above `refundApprovalAboveKobo` it waits as `waitingApproval` |
 | `GET /admin/refunds` | `AdminListQuery` | `Page<Refund>` |
 | `POST /admin/refunds/:id/resolve` | `ResolveRefundRequest` | `Refund` |
+| `GET /admin/chargebacks` | `AdminListQuery` | `Page<Chargeback>`, soonest deadline first |
+| `PATCH /admin/chargebacks/:id` | `UpdateChargebackRequest` | `Chargeback` |
 | `GET /admin/settlements` | `AdminListQuery` + `driverId?` | `Page<AdminSettlement>` |
+| `POST /admin/settlements/release-many` | `ReleaseManyRequest` | `ReleaseManyResponse`; one failure does not stop the rest |
 | `POST /admin/settlements/:id/release` | | `AdminSettlement`; from `ready` or `failed` |
 | `POST /admin/settlements/:id/hold` | `ReasonRequest` | `AdminSettlement` |
 | `POST /admin/settlements/:id/unhold` | | `AdminSettlement` |
 | `GET /admin/ledger` | `AdminListQuery` + `bookingId?`, `from?`, `to?` | `Page<LedgerEntry>` |
 | `GET /admin/reconciliation` | `from`, `to` | `Reconciliation` |
+| `GET /admin/wallets` | `AdminListQuery` | `Page<Wallet>` |
+| `GET /admin/wallets/summary` | | `WalletsSummary` |
+| `GET /admin/wallets/:id` | | `Wallet` |
+| `GET /admin/users/:id/wallet` | | `Wallet`; made empty if there was none |
+| `GET /admin/wallets/:id/entries` | `PageQuery` | `Page<WalletEntry>` |
+| `POST /admin/wallets/:id/changes` | `WalletChangeRequest` | `Approval`, `waiting` |
+| `POST /admin/wallets/:id/freeze` | `ReasonRequest` | `Wallet`; it cannot be spent, refunds still arrive |
+| `POST /admin/wallets/:id/unfreeze` | | `Wallet` |
+| `GET /admin/approvals` | `AdminListQuery` + `type?` | `Page<Approval>` |
+| `POST /admin/approvals/:id/approve` | `{ note? }` | `Approval`; 403 `OWN_REQUEST` for the admin who asked |
+| `POST /admin/approvals/:id/decline` | `{ note }` | `Approval` |
+| `GET /admin/promotions` | `AdminListQuery` | `Page<Promotion>` |
+| `POST /admin/promotions` | `PromotionRequest` | `Promotion` |
+| `PATCH /admin/promotions/:id` | `UpdatePromotionRequest` | `Promotion` |
+
+### Support
+
+| Endpoint | Request | Reply |
+|---|---|---|
 | `GET /admin/tickets` | `AdminListQuery` + `category?`, `priority?`, `userId?` | `Page<AdminTicket>`, urgent first |
 | `GET /admin/tickets/:id` | | `AdminTicketDetail` |
 | `PATCH /admin/tickets/:id` | `UpdateTicketRequest` | `AdminTicketDetail` |
 | `POST /admin/tickets/:id/notes` | `TicketNoteRequest` | `AdminTicketDetail` |
-| `GET /admin/settings` | | `Settings` |
-| `PATCH /admin/settings` | `Partial<Settings>` | `Settings` |
-| `GET /admin/audit` | `AdminListQuery` + `adminId?`, `targetId?` | `Page<AuditEntry>` |
-| `GET /admin/admins` | `PageQuery` | `Page<Admin>` |
-| `POST /admin/admins` | `CreateAdminRequest` | `Admin` |
-| `PATCH /admin/admins/:id` | `UpdateAdminRequest` | `Admin` |
+| `GET /admin/announcements` | `PageQuery` | `Page<Announcement>` |
+| `POST /admin/announcements` | `AnnouncementRequest` | `Announcement`; an in-app notification, sent at once |

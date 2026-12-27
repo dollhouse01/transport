@@ -158,7 +158,7 @@ function publish(d: Driver, from: string, to: string, departure: Date, hours: nu
   });
 }
 async function pay(passenger: UserRow, bookingId: string) {
-  const { payment } = await payments.initialize(passenger, bookingId);
+  const { payment } = await payments.initialize(passenger, { bookingId });
   await gateway.finish(payment.reference, 'success');
   await payments.check(payment.reference);
 }
@@ -244,7 +244,7 @@ const refused = await negotiations.open(amaka, { tripId: ibadan!.id, seats: 1, a
 await negotiations.decline(ibrahim.user, refused.id);
 
 const cancelled = await book(tunde, first!.id);
-await bookings.cancel(tunde, cancelled, 'My plans changed');
+await bookings.cancel(tunde, cancelled, { reason: 'My plans changed' });
 await support.create(amaka, {
   category: 'complaint',
   subject: 'I left my umbrella in the car',

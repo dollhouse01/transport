@@ -11,6 +11,7 @@ import type {
   VerificationStatus,
 } from '../../contract/interride-api.js';
 import { vehicleViews, verificationView } from '../accounts/drivers.service.js';
+import { customerKycOf } from '../accounts/kyc.js';
 import { FilesService } from '../accounts/files.service.js';
 import { sendFile } from '../accounts/profile.controller.js';
 import { type Actor, CurrentAdmin, ForAdmin, type UserRow } from '../common/auth.js';
@@ -20,19 +21,19 @@ import { iso, lagosDate } from '../common/time.js';
 import { limitOf, queryFlag, reasonBody, shape, text, uuidParam, valid } from '../common/validation.js';
 import { byKey, loadUsers, ratingOf } from '../common/views.js';
 import { Db } from '../db/db.js';
-import { bankAccounts, bookings, driverProfiles, tickets, trips, users, vehicleDocuments, vehicles } from '../db/schema.js';
+import { bankAccounts, bookings, driverProfiles, tickets, trips, users, vehicleDocuments, vehicles, wallets } from '../db/schema.js';
 import { bankAccountView } from '../payments/payouts.service.js';
 import { Realtime } from '../realtime/realtime.js';
 import { audit } from './audit.js';
 import { listQuery, type ListQuery, matches, pagingOf, person } from './lists.js';
 
-const OUTCOME: Record<VerificationDecisionRequest['decision'], VerificationStatus> = {
+export const OUTCOME: Record<VerificationDecisionRequest['decision'], VerificationStatus> = {
   approve: 'approved',
   reject: 'rejected',
   request_update: 'needs_update',
   suspend: 'suspended',
 };
-const MESSAGE: Record<VerificationDecisionRequest['decision'], string> = {
+export const MESSAGE: Record<VerificationDecisionRequest['decision'], string> = {
   approve: 'approved',
   reject: 'not approved',
   request_update: 'waiting for more information',
@@ -94,6 +95,7 @@ export class PeopleService {
     const [profile] = await q.select().from(driverProfiles).where(eq(driverProfiles.userId, id));
     const [account] = await q.select().from(bankAccounts).where(eq(bankAccounts.userId, id));
     const cars = await q.select().from(vehicles).where(eq(vehicles.ownerId, id)).orderBy(asc(vehicles.createdAt));
+    const [wallet] = await q.select().from(wallets).where(eq(wallets.userId, id));
     const rode = eq(bookings.passengerId, id);
     const drove = eq(trips.driverId, id);
     return {
@@ -105,6 +107,8 @@ export class PeopleService {
       driver: verificationView(profile),
       vehicles: await vehicleViews(q, cars),
       bankAccount: account ? bankAccountView(account) : null,
+      kyc: await customerKycOf(q, id),
+      wallet: wallet ? { id: wallet.id, balanceKobo: wallet.balanceKobo, creditKobo: wallet.creditKobo, status: wallet.status } : null,
       counts: {
         bookings: await q.$count(bookings, rode),
         completedBookings: await q.$count(bookings, and(rode, eq(bookings.status, 'completed'))),
@@ -206,7 +210,7 @@ const usersQuery = listQuery.extend({
   driverStatus: z.enum(['not_submitted', 'pending', 'needs_update', 'approved', 'rejected', 'expired', 'suspended']).optional(),
   drivers: queryFlag.optional(),
 });
-const decision = shape<VerificationDecisionRequest>()(
+export const decision = shape<VerificationDecisionRequest>()(
   z
     .object({ decision: z.enum(['approve', 'reject', 'request_update', 'suspend']), reason: text(500, 3).optional() })
     .refine((v) => v.decision === 'approve' || v.reason, { path: ['reason'], message: 'Give a reason' }),

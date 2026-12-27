@@ -8,11 +8,13 @@ import { iso } from '../common/time.js';
 import { limitOf, type Paging } from '../common/validation.js';
 import { byKey, loadUsers, publicUser } from '../common/views.js';
 import { Db, type Queries } from '../db/db.js';
-import { devices, driverProfiles, notifications, reviews, users } from '../db/schema.js';
+import { customerKyc, devices, driverProfiles, notifications, reviews, users } from '../db/schema.js';
 import { FilesService } from './files.service.js';
+import { kycStatusOf } from './kyc.js';
 
 export async function meView(q: Queries, user: UserRow): Promise<Me> {
   const [profile] = await q.select().from(driverProfiles).where(eq(driverProfiles.userId, user.id));
+  const [kyc] = await q.select({ status: customerKyc.status }).from(customerKyc).where(eq(customerKyc.userId, user.id));
   return {
     id: user.id,
     legalName: user.legalName,
@@ -23,6 +25,7 @@ export async function meView(q: Queries, user: UserRow): Promise<Me> {
     emergencyContact: user.emergencyContact,
     status: user.status,
     driverStatus: profile?.status ?? 'not_submitted',
+    kycStatus: kycStatusOf(kyc?.status, profile?.status),
     createdAt: iso(user.createdAt),
   };
 }
@@ -42,7 +45,7 @@ export class ProfileService {
     if (changes.photoFileId) await this.files.requireOwn(user.id, { photoFileId: changes.photoFileId }, ['profile_photo']);
     if (!Object.values(changes).some((v) => v !== undefined)) return this.me(user);
     try {
-      const [row] = await this.db.orm.update(users).set(changes).where(eq(users.id, user.id)).returning();
+      const [row] = await this.db.tx((tx) => tx.update(users).set(changes).where(eq(users.id, user.id)).returning());
       return await this.me(row!);
     } catch (error) {
       if (isDuplicate(error)) throw conflict('EMAIL_TAKEN', 'This email already has an account');
@@ -91,7 +94,7 @@ export class ProfileService {
     const q = this.db.orm;
     const [user] = await q.select({ n: count() }).from(users).where(eq(users.id, userId));
     if (!user?.n) throw notFound('User');
-    const about = eq(reviews.revieweeId, userId);
+    const about = and(eq(reviews.revieweeId, userId), isNull(reviews.hiddenAt));
     const { limit, offset } = limitOf(paging);
     const rows = await q.select().from(reviews).where(about).orderBy(desc(reviews.createdAt)).limit(limit).offset(offset);
     const people = byKey(await loadUsers(q, rows.map((r) => r.reviewerId)), 'id');

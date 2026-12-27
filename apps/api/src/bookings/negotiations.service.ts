@@ -9,6 +9,7 @@ import type {
   Page,
   Party,
 } from '../../contract/interride-api.js';
+import { KycService } from '../accounts/kyc.js';
 import type { UserRow } from '../common/auth.js';
 import { route } from '../common/cities.js';
 import { ApiException, conflict, isDuplicate, notFound, wrongState } from '../common/errors.js';
@@ -90,6 +91,7 @@ export class NegotiationsService {
     private readonly settings: SettingsService,
     private readonly lifecycle: Lifecycle,
     private readonly notifier: Notifier,
+    private readonly kyc: KycService,
   ) {}
 
   private async views(q: Queries, viewer: UserRow, rows: NegotiationRow[]): Promise<Negotiation[]> {
@@ -161,6 +163,7 @@ export class NegotiationsService {
 
   async open(user: UserRow, { tripId, seats, amountPerSeatKobo }: CreateNegotiationRequest): Promise<Negotiation> {
     return this.db.withTrip(tripId, async (tx, trip) => {
+      await this.kyc.requireIfNeeded(tx, user.id);
       await this.lifecycle.requireBookable(tx, trip, user.id);
       if (seats > trip.seatsTotal - trip.seatsTaken) {
         throw conflict('SEATS_UNAVAILABLE', 'There are not enough seats left on this trip');

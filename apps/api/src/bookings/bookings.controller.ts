@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, UseInterceptors } 
 import { z } from 'zod';
 import type {
   BookingStatus,
+  CancelBookingRequest,
   CheckInRequest,
   CreateBookingRequest,
   CreateNegotiationRequest,
@@ -81,6 +82,7 @@ export const bookingStatus = z.enum([
   'disputed',
   'no_show',
 ]);
+const cancel = shape<CancelBookingRequest>()(reasonBody.extend({ refundTo: z.enum(['original', 'wallet']).optional() }));
 const listBookings = pageQuery.extend({ role, status: bookingStatus.optional() });
 const checkIn = shape<CheckInRequest>()(z.object({ code: z.string().trim().regex(/^\d{4}$/, 'Enter the 4 digits') }));
 const dispute = shape<DisputeRequest>()(z.object({ description: text(2000, 10), evidenceFileIds: z.array(uuid).max(5).optional() }));
@@ -117,8 +119,8 @@ export class BookingsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@CurrentUser() user: UserRow, @Param('id', uuidParam) id: string, @Body(valid(reasonBody)) body: { reason: string }) {
-    return this.bookings.cancel(user, id, body.reason);
+  cancel(@CurrentUser() user: UserRow, @Param('id', uuidParam) id: string, @Body(valid(cancel)) body: CancelBookingRequest) {
+    return this.bookings.cancel(user, id, body);
   }
 
   @Post(':id/check-in')

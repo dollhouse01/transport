@@ -1,17 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
-import type { InitializePaymentResponse, Kobo, Payment } from '../../contract/interride-api.js';
+import type { AdminRefundRequest, InitializePaymentRequest, InitializePaymentResponse, Payment, UpdateChargebackRequest } from '../../contract/interride-api.js';
 import type { UserRow } from '../common/auth.js';
 import { route } from '../common/cities.js';
 import { readableCode } from '../common/crypto.js';
-import { ApiException, conflict, invalid, notFound, wrongState } from '../common/errors.js';
+import { conflict, invalid, notFound, wrongState } from '../common/errors.js';
 import { naira, Notifier } from '../common/notify.js';
 import { iso, isoOrNull } from '../common/time.js';
 import { config } from '../config.js';
 import { Db, type TripRow, type Tx } from '../db/db.js';
-import { bookings, ledgerEntries, payments, refunds, settlements } from '../db/schema.js';
-import { type BookingRow, HOLDING, Lifecycle, type PaymentRow, UNPAID } from '../bookings/lifecycle.js';
-import { type ChargeResult, Gateway, GatewayError, type MoveResult } from './gateway.js';
+import { bookings, chargebacks, ledgerEntries, payments, refunds, settlements } from '../db/schema.js';
+import { type BookingRow, HELD_FOR_BANK, HOLDING, Lifecycle, type PaymentRow, UNPAID } from '../bookings/lifecycle.js';
+import { WalletsService } from '../wallets/wallets.service.js';
+import { type ChargeResult, Gateway, GatewayError, gatewayFailure, type MoveResult, returnUrl, type WebhookHint } from './gateway.js';
 
 export type RefundRow = typeof refunds.$inferSelect;
 
@@ -29,10 +30,8 @@ export const paymentView = (p: PaymentRow): Payment => ({
   createdAt: iso(p.createdAt),
 });
 
-export function gatewayFailure(error: unknown, what: string): never {
-  if (!(error instanceof GatewayError)) throw error;
-  throw new ApiException(502, 'PAYMENT_GATEWAY_ERROR', `${what} Please try again.`);
-}
+/** Refunds that end in the wallet never go near the gateway. */
+const staysHere = (r: RefundRow) => r.source === 'wallet' || r.destination === 'wallet';
 
 @Injectable()
 export class PaymentsService {
@@ -43,38 +42,54 @@ export class PaymentsService {
     private readonly gateway: Gateway,
     private readonly lifecycle: Lifecycle,
     private readonly notifier: Notifier,
+    private readonly wallets: WalletsService,
   ) {}
 
-  async initialize(user: UserRow, bookingId: string): Promise<InitializePaymentResponse> {
+  async initialize(user: UserRow, { bookingId, useWallet, client }: InitializePaymentRequest): Promise<InitializePaymentResponse> {
     const q = this.db.orm;
     const [found] = await q.select().from(bookings).where(and(eq(bookings.id, bookingId), eq(bookings.passengerId, user.id)));
     if (!found) throw notFound('Booking');
 
-    const { payment, booking } = await this.db.withTrip(found.tripId, async (tx) => {
+    const { payment, booking } = await this.db.withTrip(found.tripId, async (tx, trip) => {
       const booking = await this.booking(tx, bookingId);
       if (!UNPAID.includes(booking.status) || booking.payBefore <= new Date()) {
         throw conflict('PAYMENT_WINDOW_CLOSED', 'This booking can no longer be paid');
+      }
+      await this.wallets.setBookingPart(tx, booking, useWallet ? await this.wallets.payable(tx, booking) : 0);
+      const amountKobo = booking.totalKobo - booking.walletBalanceKobo - booking.walletCreditKobo;
+      const reference = `ir-${readableCode(20).toLowerCase()}`;
+      if (amountKobo === 0) {
+        const [paid] = await tx
+          .insert(payments)
+          .values({
+            reference,
+            bookingId,
+            gateway: 'wallet',
+            amountKobo: booking.totalKobo,
+            status: 'successful',
+            paidAt: new Date(),
+            countsForBooking: true,
+          })
+          .returning();
+        await this.confirm(tx, trip, booking);
+        return { payment: paid!, booking };
       }
       // Reopen a checkout that is still waiting, rather than give the passenger two ways to pay.
       const [waiting] = await tx
         .select()
         .from(payments)
-        .where(and(eq(payments.bookingId, bookingId), eq(payments.status, 'pending')))
+        .where(and(eq(payments.bookingId, bookingId), eq(payments.status, 'pending'), eq(payments.amountKobo, amountKobo)))
         .orderBy(desc(payments.createdAt))
         .limit(1);
       if (waiting?.checkoutUrl) return { payment: waiting, booking };
       const [created] = await tx
         .insert(payments)
-        .values({
-          reference: `ir-${readableCode(20).toLowerCase()}`,
-          bookingId,
-          gateway: this.gateway.name,
-          amountKobo: booking.totalKobo,
-        })
+        .values({ reference, bookingId, gateway: this.gateway.name, amountKobo })
         .returning();
       await this.lifecycle.setBooking(tx, booking, 'passenger', { status: 'payment_processing' });
       return { payment: created!, booking };
     });
+    if (payment.gateway === 'wallet') return { payment: paymentView(payment), checkoutUrl: '' };
     if (payment.checkoutUrl) return { payment: paymentView(payment), checkoutUrl: payment.checkoutUrl };
 
     try {
@@ -82,7 +97,7 @@ export class PaymentsService {
         reference: payment.reference,
         amountKobo: payment.amountKobo,
         email: user.email ?? `${user.id}@${config.PAYMENT_EMAIL_DOMAIN}`,
-        returnUrl: `${config.PAYMENT_RETURN_URL}${config.PAYMENT_RETURN_URL.includes('?') ? '&' : '?'}reference=${payment.reference}`,
+        returnUrl: returnUrl(client, payment.reference),
         bookingReference: booking.reference,
       });
       await q.update(payments).set({ checkoutUrl }).where(eq(payments.id, payment.id));
@@ -160,8 +175,7 @@ export class PaymentsService {
       bookingId: booking.id,
       reference: payment.reference,
     });
-    const holdsSeats = UNPAID.includes(booking.status);
-    const confirms = holdsSeats || (booking.status === 'expired' && (await this.lifecycle.reviveBooking(tx, trip, booking)));
+    const confirms = await this.covers(tx, trip, booking, payment);
     const [paid] = await tx
       .update(payments)
       .set({ status: 'successful', failureReason: null, paidAt: new Date(), countsForBooking: confirms })
@@ -170,15 +184,39 @@ export class PaymentsService {
     if (!confirms) {
       await this.lifecycle.queueRefund(
         tx,
+        booking,
         paid!,
-        { fareKobo: booking.fareTotalKobo, feeKobo: booking.feeKobo },
-        booking.status === 'expired' || booking.status === 'cancelled' ? 'Paid after the seats were released' : 'Paid twice',
+        { fareKobo: payment.amountKobo, feeKobo: 0 },
+        UNPAID.includes(booking.status)
+          ? 'The wallet no longer covers its part'
+          : booking.status === 'expired' || booking.status === 'cancelled'
+            ? 'Paid after the seats were released'
+            : 'Paid twice',
       );
-      await this.notifier.notify(tx, booking.passengerId, 'booking_refunded', 'We are refunding your payment', `Your payment for ${route(trip)} arrived after the seats were released, or was a second payment.`, {
+      await this.notifier.notify(tx, booking.passengerId, 'booking_refunded', 'We are refunding your payment', `Your payment for ${route(trip)} arrived after the seats were released, was a second payment, or no longer covers the price.`, {
         bookingId: booking.id,
       });
+      const pending = await tx.$count(payments, and(eq(payments.bookingId, booking.id), eq(payments.status, 'pending')));
+      if (booking.status === 'payment_processing' && !pending) {
+        await this.lifecycle.setBooking(tx, booking, 'system', { status: 'awaiting_payment' }, 'The wallet no longer covers its part');
+      }
       return;
     }
+    await this.confirm(tx, trip, booking);
+  }
+
+  /** The seats are there and the card and the wallet together pay exactly the total. */
+  private async covers(tx: Tx, trip: TripRow, booking: BookingRow, payment: PaymentRow): Promise<boolean> {
+    const unpaid = UNPAID.includes(booking.status);
+    if (!unpaid && booking.status !== 'expired') return false;
+    // The passenger may have changed the wallet's part after opening this checkout.
+    if (!(await this.wallets.setBookingPart(tx, booking, booking.totalKobo - payment.amountKobo))) return false;
+    if (unpaid || (await this.lifecycle.reviveBooking(tx, trip, booking))) return true;
+    await this.wallets.setBookingPart(tx, booking, 0);
+    return false;
+  }
+
+  private async confirm(tx: Tx, trip: TripRow, booking: BookingRow) {
     const confirmed = await this.lifecycle.setBooking(tx, booking, 'system', { status: 'confirmed', confirmedAt: new Date() });
     await tx
       .insert(settlements)
@@ -198,7 +236,12 @@ export class PaymentsService {
   // ── Refunds ──
 
   /** An admin's refund. Giving back everything before the trip also cancels the booking. */
-  async refundByAdmin(paymentId: string, amountKobo: Kobo | undefined, reason: string) {
+  async refundByAdmin(
+    paymentId: string,
+    { amountKobo, reason, to }: AdminRefundRequest,
+    /** Runs in the same transaction, so an approval and its refund happen together or not at all. */
+    also: (tx: Tx) => Promise<void> = async () => {},
+  ) {
     const [found] = await this.db.orm
       .select({ tripId: bookings.tripId })
       .from(payments)
@@ -206,8 +249,11 @@ export class PaymentsService {
       .where(eq(payments.id, paymentId));
     if (!found) throw notFound('Payment');
     await this.db.withTrip(found.tripId, async (tx, trip) => {
+      await also(tx);
       const [payment] = await tx.select().from(payments).where(eq(payments.id, paymentId));
       if (!payment!.countsForBooking) throw wrongState('Nothing on this payment can be refunded');
+      const bank = await tx.$count(chargebacks, and(eq(chargebacks.paymentId, paymentId), ne(chargebacks.status, 'won')));
+      if (bank) throw wrongState("The passenger's bank is taking this payment back, so a refund would pay twice. Settle the chargeback first.");
       const booking = await this.booking(tx, payment!.bookingId);
       const left = await this.lifecycle.refundable(tx, booking);
       const leftKobo = left.fareKobo + left.feeKobo;
@@ -225,10 +271,10 @@ export class PaymentsService {
         throw wrongState(booking.status === 'disputed' ? 'Resolve the dispute instead' : 'The journey is under way');
       }
       if (amount === leftKobo && HOLDING.includes(booking.status)) {
-        await this.lifecycle.cancelBooking(tx, trip, booking, 'admin', reason, refund);
+        await this.lifecycle.cancelBooking(tx, trip, booking, 'admin', reason, refund, to);
         return;
       }
-      await this.lifecycle.queueRefund(tx, payment!, refund, reason);
+      await this.lifecycle.queueRefund(tx, booking, payment!, refund, reason, to);
       const after =
         amount === leftKobo && ['completed', 'no_show', 'cancelled'].includes(booking.status)
           ? await this.lifecycle.setBooking(tx, booking, 'admin', { status: 'refund_pending' }, reason)
@@ -246,6 +292,7 @@ export class PaymentsService {
       .where(and(eq(refunds.id, id), eq(refunds.status, 'pending')))
       .returning();
     if (!refund) return;
+    if (staysHere(refund)) return this.applyRefund(id, { id: '', status: 'done' });
     const [payment] = await q.select().from(payments).where(eq(payments.id, refund.paymentId));
     let result: MoveResult;
     try {
@@ -268,6 +315,7 @@ export class PaymentsService {
 
   async checkRefund(refund: RefundRow) {
     await this.db.orm.update(refunds).set({ checkedAt: new Date() }).where(eq(refunds.id, refund.id));
+    if (staysHere(refund)) return this.applyRefund(refund.id, { id: '', status: 'done' });
     // Claimed, but the server stopped before the gateway's answer was saved.
     if (!refund.gatewayId) {
       await this.applyRefund(refund.id, { id: '', status: 'needs_review', reason: 'The answer from the gateway was lost' });
@@ -314,24 +362,32 @@ export class PaymentsService {
         return;
       }
       await tx.update(refunds).set({ status: 'processed', gatewayId, failureReason: null, processedAt: new Date() }).where(eq(refunds.id, id));
-      await tx.insert(ledgerEntries).values({
-        type: 'refund',
-        amountKobo: -refund!.amountKobo,
-        bookingId: booking.id,
-        reference: refund!.reference,
-      });
+      const toWallet = staysHere(refund!);
+      if (toWallet) await this.wallets.refund(tx, booking.passengerId, booking.id, refund!.amountKobo, refund!.creditKobo);
+      else {
+        await tx.insert(ledgerEntries).values({
+          type: 'refund',
+          amountKobo: -refund!.amountKobo,
+          bookingId: booking.id,
+          reference: refund!.reference,
+        });
+      }
       const [payment] = await tx.select().from(payments).where(eq(payments.id, refund!.paymentId));
       const unfinished = await tx.$count(refunds, and(eq(refunds.paymentId, payment!.id), ne(refunds.status, 'processed')));
       await tx
         .update(payments)
-        .set({ refundedKobo: payment!.refundedKobo + refund!.amountKobo, status: unfinished ? 'refund_pending' : 'refunded' })
+        .set({
+          // Beside a card payment, the wallet's own part is not part of this payment's amount.
+          refundedKobo: payment!.refundedKobo + (refund!.source === 'gateway' || payment!.gateway === 'wallet' ? refund!.amountKobo : 0),
+          status: unfinished ? 'refund_pending' : 'refunded',
+        })
         .where(eq(payments.id, payment!.id));
       if (!payment!.countsForBooking) return;
       await this.lifecycle.setBooking(tx, booking, 'system', {
         refundedKobo: booking.refundedKobo + refund!.amountKobo,
         status: booking.status === 'refund_pending' && !unfinished ? 'refunded' : booking.status,
       });
-      await this.notifier.notify(tx, booking.passengerId, 'booking_refunded', 'Refund sent', `${naira(refund!.amountKobo)} for ${route(trip)} is on its way to your bank.`, {
+      await this.notifier.notify(tx, booking.passengerId, 'booking_refunded', 'Refund sent', `${naira(refund!.amountKobo)} for ${route(trip)} is ${toWallet ? 'in your wallet' : 'on its way to your bank'}.`, {
         bookingId: booking.id,
       });
     });
@@ -350,14 +406,20 @@ export class PaymentsService {
   }
 
   /** The passenger's bank is taking the money back. Keep the driver's share until it is settled. */
-  async chargeback(paymentReference: string) {
+  async chargeback({ paymentReference, reason, respondBy }: Extract<WebhookHint, { kind: 'chargeback' }>) {
     const [found] = await this.db.orm
-      .select({ booking: bookings })
+      .select({ booking: bookings, payment: payments })
       .from(payments)
       .innerJoin(bookings, eq(bookings.id, payments.bookingId))
       .where(eq(payments.reference, paymentReference));
     if (!found) return;
     await this.db.withTrip(found.booking.tripId, async (tx) => {
+      const added = await tx
+        .insert(chargebacks)
+        .values({ paymentId: found.payment.id, bookingId: found.booking.id, amountKobo: found.payment.amountKobo, reason, respondBy })
+        .onConflictDoNothing()
+        .returning();
+      if (!added.length) return;
       const subject = `Chargeback on ${found.booking.reference}`;
       await tx
         .update(settlements)
@@ -371,6 +433,35 @@ export class PaymentsService {
         description: `The bank opened a dispute on payment ${paymentReference}. Answer it in the gateway's dashboard before its deadline.`,
         bookingId: found.booking.id,
       });
+    });
+  }
+
+  /** What the bank decided, or that the answer has gone in. A lost one leaves the ledger as money out. */
+  async settleChargeback(id: string, { status, note }: UpdateChargebackRequest, also: (tx: Tx) => Promise<void>) {
+    const [found] = await this.db.orm
+      .select({ tripId: bookings.tripId })
+      .from(chargebacks)
+      .innerJoin(bookings, eq(bookings.id, chargebacks.bookingId))
+      .where(eq(chargebacks.id, id));
+    if (!found) throw notFound('Chargeback');
+    await this.db.withTrip(found.tripId, async (tx) => {
+      const [row] = await tx.select().from(chargebacks).where(eq(chargebacks.id, id));
+      if (row!.status === 'won' || row!.status === 'lost') throw wrongState('This chargeback is already closed');
+      await tx.update(chargebacks).set({ status, ...(note && { note }) }).where(eq(chargebacks.id, id));
+      const held = and(eq(refunds.paymentId, row!.paymentId), eq(refunds.status, 'needs_review'), eq(refunds.failureReason, HELD_FOR_BANK));
+      if (status === 'won') await tx.update(refunds).set({ status: 'pending', failureReason: null }).where(held);
+      if (status === 'lost') {
+        // The passenger has the money from the bank, so what we were about to send must never go.
+        const dropped = await tx.delete(refunds).where(held).returning();
+        const booking = await this.booking(tx, row!.bookingId);
+        const open = await tx.$count(refunds, and(eq(refunds.paymentId, row!.paymentId), ne(refunds.status, 'processed')));
+        if (dropped.length && !open && booking.status === 'refund_pending') {
+          await this.lifecycle.setBooking(tx, booking, 'system', { status: 'refunded' }, 'Taken back by the bank');
+          await tx.update(payments).set({ status: 'refunded' }).where(eq(payments.id, row!.paymentId));
+        }
+        await tx.insert(ledgerEntries).values({ type: 'chargeback', amountKobo: -row!.amountKobo, bookingId: row!.bookingId, reference: `cb-${id}` });
+      }
+      await also(tx);
     });
   }
 }
