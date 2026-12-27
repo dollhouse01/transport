@@ -329,7 +329,7 @@ export function operationsApi({ admin, db, core, need, reasonNeeded, find, stamp
       if (!Number.isInteger(amountKobo) || amountKobo === 0) throw new ApiFailure("Enter an amount.", 400);
       const id = crypto.randomUUID();
       const credit = bucket === "credit";
-      ops.approvals.unshift({ id, type: "wallet_change", summary: `${credit ? "InterRide credit" : "Balance correction"} for ${wallet.owner.legalName}`, amountKobo, targetType: "wallet", targetId: walletId, reason, status: "waiting", requestedBy: me, decidedBy: null, decisionNote: null, createdAt: stamp(), decidedAt: null });
+      ops.approvals.unshift({ id, type: "wallet_change", summary: `${credit ? "Ride2Geda credit" : "Balance correction"} for ${wallet.owner.legalName}`, amountKobo, targetType: "wallet", targetId: walletId, reason, status: "waiting", requestedBy: me, decidedBy: null, decisionNote: null, createdAt: stamp(), decidedAt: null });
       ops.pending.set(id, () => enter(ops, walletId, { type: credit && amountKobo > 0 ? "goodwill_credit" : "adjustment", bucket, amountKobo, note: reason, expiresOn: expiresOn ?? null }));
       log("wallet.change_request", "wallet", walletId, { name: wallet.owner.legalName, amountKobo, reason });
     },
@@ -465,7 +465,7 @@ export function operationsApi({ admin, db, core, need, reasonNeeded, find, stamp
     },
     async logout() {},
     async startTwoStep() {
-      return { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: `otpauth://totp/InterRide:${encodeURIComponent(admin.email)}?secret=JBSWY3DPEHPK3PXP&issuer=InterRide` };
+      return { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: `otpauth://totp/Ride2Geda:${encodeURIComponent(admin.email)}?secret=JBSWY3DPEHPK3PXP&issuer=Ride2Geda` };
     },
     async confirmTwoStep(code) {
       if (code !== "123456") throw new ApiFailure("That code is not right. On sample data, use 123456.", 403, "TWO_STEP_INVALID");

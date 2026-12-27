@@ -29,12 +29,12 @@ async function send(base: string, token: string | null, method: string, path: st
     });
   } catch {
     // A change may have been saved even though its answer was lost.
-    throw new ApiFailure(method === "GET" ? "The InterRide API did not answer. Try again shortly." : "The InterRide API did not answer, so this may or may not have been saved. Reload the page and check before you try again.", 503);
+    throw new ApiFailure(method === "GET" ? "The Ride2Geda API did not answer. Try again shortly." : "The Ride2Geda API did not answer, so this may or may not have been saved. Reload the page and check before you try again.", 503);
   }
   if (response.ok) return response;
   const refusal = (await response.json().catch(() => null)) as Partial<T.ApiError> | null;
   if (response.status === 401 && token) throw new SignedOut();
-  const message = refusal?.error?.message ?? "The InterRide API could not complete this request.";
+  const message = refusal?.error?.message ?? "The Ride2Geda API could not complete this request.";
   const fields = Object.values(refusal?.error?.fields ?? {});
   throw new ApiFailure(fields.length ? `${message} ${fields.join(" ")}` : message, response.status, refusal?.error?.code);
 }

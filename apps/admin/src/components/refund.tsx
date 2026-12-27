@@ -10,7 +10,7 @@ export const RefundButton = ({ id, name, passenger, gateway, leftKobo }: { id: s
   <ConfirmAction action={refundPayment} values={{ id }} button="Refund" tone="danger" title={`Refund ${name}?`} body={`The money goes back to ${passenger}. This can't be undone.`} reason="Reason" confirm="Send refund">
     <AmountField maxKobo={leftKobo} />
     <label className="field"><span>Send it to</span>
-      <select name="to">{gateway !== "wallet" && <option value="original">The card or bank they paid with, through {label(gateway)}</option>}<option value="wallet">Their InterRide wallet, within a minute</option></select>
+      <select name="to">{gateway !== "wallet" && <option value="original">The card or bank they paid with, through {label(gateway)}</option>}<option value="wallet">Their Ride2Geda wallet, within a minute</option></select>
     </label>
   </ConfirmAction>
 );

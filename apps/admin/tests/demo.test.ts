@@ -14,7 +14,7 @@ function checkMoney() {
     const moves = db.ledger.filter((l) => l.bookingId === b.id);
     const refunds = moves.filter((l) => l.type === "refund").reduce((s, l) => s - l.amountKobo, 0);
     expect(refunds, b.reference).toBe(b.refundedKobo);
-    // What the wallet paid never went through the gateway, so InterRide adds it.
+    // What the wallet paid never went through the gateway, so Ride2Geda adds it.
     expect(moves.reduce((s, l) => s + l.amountKobo, b.fromWalletKobo), b.reference).toBeGreaterThanOrEqual(0);
   }
 }

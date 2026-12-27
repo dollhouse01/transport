@@ -15,11 +15,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   return (
     <main className="login">
       <div>
-        <p className="brand"><img src="/icon.svg" alt="" />InterRide console</p>
+        <p className="brand"><img src="/icon.svg" alt="" />Ride2Geda console</p>
         {expired && <p className="notice" role="status">Your sign-in has ended. Sign in again to continue.</p>}
         <section className="card">
           <h1>Sign in</h1>
-          {kind === "none" && <p className="intro">This console is not connected yet. Set INTERRIDE_API_URL on the server to the address of the InterRide API.</p>}
+          {kind === "none" && <p className="intro">This console is not connected yet. Set INTERRIDE_API_URL on the server to the address of the Ride2Geda API.</p>}
           {kind === "demo" && (
             <>
               <p className="intro">Sample data, no password needed. Pick a role to see what it can do.</p>
@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           )}
           {kind === "api" && (
             <>
-              <p className="intro">For InterRide staff. Passengers and drivers use the mobile app.</p>
+              <p className="intro">For Ride2Geda staff. Passengers and drivers use the mobile app.</p>
               <SignInForm />
             </>
           )}

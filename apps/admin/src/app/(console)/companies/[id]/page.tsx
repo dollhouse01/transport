@@ -100,7 +100,7 @@ function Drivers({ company, session: { can } }: TabProps) {
     <Section title="Drivers">
       <Table rows={company.drivers} empty="No drivers belong to this company yet." columns={[
         { head: "Driver", cell: (d) => <PersonLink person={d} /> },
-        { head: "", num: true, cell: (d) => write && <div className="row-actions"><ConfirmAction action={removeCompanyDriver} values={{ id: company.id, userId: d.id }} button="Remove" tone="danger" title={`Remove ${d.legalName}?`} body="They stay a driver on InterRide, for themselves." confirm="Remove" /></div> },
+        { head: "", num: true, cell: (d) => write && <div className="row-actions"><ConfirmAction action={removeCompanyDriver} values={{ id: company.id, userId: d.id }} button="Remove" tone="danger" title={`Remove ${d.legalName}?`} body="They stay a driver on Ride2Geda, for themselves." confirm="Remove" /></div> },
       ]} />
       {write && (
         <ActionForm action={addCompanyDriver} values={{ id: company.id }} submit="Add driver" saved="Added." resetOnDone className="spaced">

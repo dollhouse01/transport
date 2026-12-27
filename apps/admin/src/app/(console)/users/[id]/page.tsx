@@ -64,7 +64,7 @@ async function Profile({ user, session: { api, can } }: TabProps) {
           ["Bookings", formatNumber(counts.bookings), `${formatNumber(counts.completedBookings)} completed`],
           ...(applied ? [["Trips as driver", formatNumber(counts.trips), `${formatNumber(counts.completedTrips)} completed`], ["Rating", user.rating?.toFixed(1) ?? "–", "out of 5"]] as [string, string, string][] : []),
           ["Support tickets", formatNumber(counts.tickets)],
-          ...(user.wallet ? [["Wallet", formatNaira(user.wallet.balanceKobo + user.wallet.creditKobo), `${formatNaira(user.wallet.creditKobo)} of it is InterRide credit`] as [string, string, string]] : []),
+          ...(user.wallet ? [["Wallet", formatNaira(user.wallet.balanceKobo + user.wallet.creditKobo), `${formatNaira(user.wallet.creditKobo)} of it is Ride2Geda credit`] as [string, string, string]] : []),
         ]} />
       </section>
       {risk && risk.total > 0 && <Section title="Open risk flags" aside={<Link href={`/risk?userId=${id}`}>All flags</Link>}><RiskTable rows={risk.items} /></Section>}
@@ -161,7 +161,7 @@ async function Money({ user, session: { api } }: TabProps) {
   return (
     <>
       <Section title="Wallet" aside={wallet && <Link className="button plain" href={`/wallets/${wallet.id}`}>Open wallet</Link>}>
-        {wallet ? <Figures rows={[["Balance", formatNaira(wallet.balanceKobo), "Their own money"], ["InterRide credit", formatNaira(wallet.creditKobo), "Given by InterRide"], ["Status", label(wallet.status)]]} /> : <p>They have no wallet yet. It is made when they first need one.</p>}
+        {wallet ? <Figures rows={[["Balance", formatNaira(wallet.balanceKobo), "Their own money"], ["Ride2Geda credit", formatNaira(wallet.creditKobo), "Given by Ride2Geda"], ["Status", label(wallet.status)]]} /> : <p>They have no wallet yet. It is made when they first need one.</p>}
       </Section>
       {entries && entries.total > 0 && <Section title="Latest wallet entries"><EntryTable rows={entries.items} /></Section>}
       {payouts && (

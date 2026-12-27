@@ -13,7 +13,7 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
       {demo && <p className="demo">Sample data. The people, companies, trips and money here are invented, and changes are lost when the server restarts.</p>}
       <div className="shell">
         <div className="side">
-          <Link href="/" className="brand"><img src="/icon.svg" alt="" />InterRide</Link>
+          <Link href="/" className="brand"><img src="/icon.svg" alt="" />Ride2Geda</Link>
           <form action="/search" role="search"><input type="search" name="q" placeholder="Search everything" aria-label="Search everything" minLength={2} required /></form>
           <Nav links={menuFor(can)} />
           <div className="who">

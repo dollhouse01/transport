@@ -55,7 +55,7 @@ async function Summary({ session: { api }, searchParams }: TabProps) {
       <section className="card">
         <RangeForm from={from} to={to} />
         <Figures rows={[
-          ["Collected", formatNaira(s.collectedKobo), "From cards and banks, before refunds"], ["Refunded", formatNaira(s.refundedKobo)], ["Paid to drivers", formatNaira(s.paidOutKobo)], ["Booking fees", formatNaira(s.feesKobo), "Kept by InterRide"],
+          ["Collected", formatNaira(s.collectedKobo), "From cards and banks, before refunds"], ["Refunded", formatNaira(s.refundedKobo)], ["Paid to drivers", formatNaira(s.paidOutKobo)], ["Booking fees", formatNaira(s.feesKobo), "Kept by Ride2Geda"],
           ["Payments that worked", formatPercent(s.successPercent), `${formatNumber(s.successful)} of ${formatNumber(s.attempts)} tries`],
           ["Paid from wallets", formatNaira(s.walletBalanceSpentKobo + s.walletCreditSpentKobo), `${formatNaira(s.walletCreditSpentKobo)} of it was credit`], ["Wallet top-ups", formatNaira(s.topUpsKobo)],
         ]} />
@@ -86,8 +86,8 @@ async function Chargebacks({ session: { api, can }, searchParams }: TabProps) {
         { head: "", num: true, cell: (c) => can("payments.write") && (c.status === "needs_response" || c.status === "submitted") && (
           <div className="row-actions">
             {c.status === "needs_response" && <ConfirmAction action={updateChargeback} values={{ id: c.id, status: "submitted" }} button="Evidence sent" title="Record that the evidence was sent?" body="Do this after you have answered in the gateway's dashboard." reason="Note" optional confirm="Record" />}
-            <ConfirmAction action={updateChargeback} values={{ id: c.id, status: "won" }} button="Won" title="Record that InterRide won?" body="The bank left the money with InterRide. This can't be changed later." reason="Note" optional confirm="Record as won" />
-            <ConfirmAction action={updateChargeback} values={{ id: c.id, status: "lost" }} button="Lost" tone="danger" title="Record that InterRide lost?" body={`${formatNaira(c.amountKobo)} is taken out of the ledger. This can't be changed later.`} reason="Note" optional confirm="Record as lost" />
+            <ConfirmAction action={updateChargeback} values={{ id: c.id, status: "won" }} button="Won" title="Record that Ride2Geda won?" body="The bank left the money with Ride2Geda. This can't be changed later." reason="Note" optional confirm="Record as won" />
+            <ConfirmAction action={updateChargeback} values={{ id: c.id, status: "lost" }} button="Lost" tone="danger" title="Record that Ride2Geda lost?" body={`${formatNaira(c.amountKobo)} is taken out of the ledger. This can't be changed later.`} reason="Note" optional confirm="Record as lost" />
           </div>
         ) },
       ]} />

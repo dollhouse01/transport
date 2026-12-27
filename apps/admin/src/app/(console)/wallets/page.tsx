@@ -14,11 +14,11 @@ export default async function WalletsPage({ searchParams }: { searchParams: Sear
   const [wallets, totals, settings] = await Promise.all([api.wallets(query), api.walletsSummary(), api.settings()]);
   return (
     <>
-      <PageHead title="Wallets" intro="Balance is the customer's own money. Credit is given by InterRide and can expire. Both pay for bookings; neither can be withdrawn." actions={<ExportLink list="wallet-entries" />} />
+      <PageHead title="Wallets" intro="Balance is the customer's own money. Credit is given by Ride2Geda and can expire. Both pay for bookings; neither can be withdrawn." actions={<ExportLink list="wallet-entries" />} />
       <div className="stack">
         <section className="card">
           <Figures rows={[
-            ["Customers' money", formatNaira(totals.balanceKobo), "Owed to customers"], ["InterRide credit", formatNaira(totals.creditKobo), "Given and not yet spent"], ["Wallets", formatNumber(totals.wallets), `${formatNumber(totals.frozen)} frozen`],
+            ["Customers' money", formatNaira(totals.balanceKobo), "Owed to customers"], ["Ride2Geda credit", formatNaira(totals.creditKobo), "Given and not yet spent"], ["Wallets", formatNumber(totals.wallets), `${formatNumber(totals.frozen)} frozen`],
             ["Top-ups", settings.walletTopUpsEnabled ? "On" : "Off", settings.walletTopUpsEnabled ? `Up to ${formatNaira(settings.walletLimitKobo)}, or ${formatNaira(settings.walletLimitVerifiedKobo)} after KYC` : "Customers can't add money. A super admin can change this in Settings"],
           ]} />
         </section>

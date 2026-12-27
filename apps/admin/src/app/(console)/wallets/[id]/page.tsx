@@ -27,7 +27,7 @@ export default async function WalletPage({ params, searchParams }: { params: Pro
           : <ConfirmAction action={unfreezeWallet} values={{ id }} button="Unfreeze wallet" tone="primary" title="Unfreeze this wallet?" body="The money and credit in it can be spent again." confirm="Unfreeze wallet" />)} />
       {w.status === "frozen" && <p className="notice bad"><strong>Frozen.</strong> {w.statusReason}</p>}
       <div className="stack">
-        <section className="card"><Figures rows={[["Balance", formatNaira(w.balanceKobo), "Their own money"], ["InterRide credit", formatNaira(w.creditKobo), "Given by InterRide"], ["Status", label(w.status)]]} /></section>
+        <section className="card"><Figures rows={[["Balance", formatNaira(w.balanceKobo), "Their own money"], ["Ride2Geda credit", formatNaira(w.creditKobo), "Given by Ride2Geda"], ["Status", label(w.status)]]} /></section>
         {can("wallets.ask") && (
           <section className="card">
             <details className="more">
@@ -35,7 +35,7 @@ export default async function WalletPage({ params, searchParams }: { params: Pro
               <p className="notice">Nothing moves until another administrator approves it under <Link href="/approvals">Approvals</Link>.</p>
               <ActionForm action={requestWalletChange} values={{ id }} submit="Ask for approval" saved="Sent for approval." resetOnDone>
                 <div className="settings">
-                  <label className="field"><span>What</span><select name="bucket"><option value="credit">InterRide credit</option><option value="balance">The customer&apos;s balance</option></select><small>Use credit to say sorry or reward. Change the balance only to correct a mistake.</small></label>
+                  <label className="field"><span>What</span><select name="bucket"><option value="credit">Ride2Geda credit</option><option value="balance">The customer&apos;s balance</option></select><small>Use credit to say sorry or reward. Change the balance only to correct a mistake.</small></label>
                   <label className="field"><span>Add or take away</span><select name="direction"><option value="add">Add</option><option value="take">Take away</option></select></label>
                   <label className="field"><span>Amount in naira</span><input name="amount" inputMode="decimal" required placeholder="2000" /></label>
                   <label className="field"><span>Credit expires</span><input name="expiresOn" type="date" /><small>Leave empty for credit that does not expire.</small></label>

@@ -323,7 +323,7 @@ export interface SignInState extends ActionState {
 }
 export async function signIn(_: SignInState, form: FormData): Promise<SignInState> {
   const source = dataSource();
-  if (source.kind === "none") return { error: "This console is not connected to the InterRide API yet." };
+  if (source.kind === "none") return { error: "This console is not connected to the Ride2Geda API yet." };
   if (source.kind === "demo") {
     const admin = demoAdmin(text(form, "admin"));
     if (!admin) return { error: "This role's access has been turned off." };

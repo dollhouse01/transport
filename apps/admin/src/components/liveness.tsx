@@ -5,7 +5,7 @@ import { formatDate, formatDateTime, formatNumber, label } from "@/lib/format";
 
 // Left and right are the person's own.
 const STEPS: Record<LivenessStep, string> = {
-  look_straight: "Look straight ahead", turn_left: "Turn to their left", turn_right: "Turn to their right", blink: "Eyes shut", smile: "Smile", nod: "Nod",
+  look_straight: "Look straight ahead", turn_left: "Turn to their left", turn_right: "Turn to their right", blink: "Eyes shut", smile: "Smile", nod: "Nod, head lowered",
 };
 
 function Photo({ fileId, name }: { fileId: string | null; name: string }) {

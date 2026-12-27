@@ -73,7 +73,7 @@ export function demoApi(admin: Admin, db: DemoStore = sharedData()): AdminApi {
     const at = stamp();
     const id = `ref-${9001 + db.refunds.length}`;
     db.refunds.unshift({ id, paymentId: payment.id, amountKobo, to, status: "processed", reason, createdAt: at, processedAt: at });
-    // Money kept in the wallet has not left InterRide, so it is not in the ledger.
+    // Money kept in the wallet has not left Ride2Geda, so it is not in the ledger.
     if (to === "original") db.ledger.unshift({ id: crypto.randomUUID(), type: "refund", amountKobo: -amountKobo, bookingId: booking.id, bookingReference: booking.reference, reference: id, createdAt: at });
     else enter(db.ops, walletOf(db, booking.passenger).id, { type: "refund", bucket: "balance", amountKobo, note: reason, expiresOn: null, bookingId: booking.id });
     payment.refundedKobo += amountKobo;
@@ -234,7 +234,7 @@ export function demoApi(admin: Admin, db: DemoStore = sharedData()): AdminApi {
       need("verification.read");
       const kind = id.replace(/[^a-z0-9-]/gi, "");
       return new Response(
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#e4f1ea"/><text x="320" y="195" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#14201b">Sample document</text><text x="320" y="230" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#5d6b64">${kind}</text></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#e4f1ec"/><text x="320" y="195" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#15122d">Sample document</text><text x="320" y="230" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#5d5a70">${kind}</text></svg>`,
         { headers: { "content-type": "image/svg+xml" } },
       );
     },

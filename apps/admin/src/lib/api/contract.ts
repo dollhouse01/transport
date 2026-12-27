@@ -19,7 +19,7 @@ export const EXPORT_LISTS = ["customers", "drivers", "bookings", "trips", "payme
 export type ExportList = (typeof EXPORT_LISTS)[number];
 
 /**
- * The admin endpoints of the InterRide API, one method each. Pages and actions
+ * The admin endpoints of the Ride2Geda API, one method each. Pages and actions
  * use only this, so sample data and the real API are interchangeable.
  * A detail that does not exist is null.
  */

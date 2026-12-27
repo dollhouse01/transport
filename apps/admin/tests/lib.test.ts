@@ -81,7 +81,7 @@ test("a range typed backwards is turned round, and a wrong date is ignored", asy
 });
 
 test("the two-step QR code keeps its quiet zone", () => {
-  const { size, path } = qrPath("otpauth://totp/InterRide:a?secret=JBSWY3DPEHPK3PXP");
+  const { size, path } = qrPath("otpauth://totp/Ride2Geda:a?secret=JBSWY3DPEHPK3PXP");
   expect((size - 8 - 17) % 4).toBe(0);
   expect(path.startsWith("M4 4h1v1h-1z")).toBe(true);
 });

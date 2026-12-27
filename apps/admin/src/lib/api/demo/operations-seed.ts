@@ -28,7 +28,7 @@ export interface OperationsData {
   changes: ChangeEntry[];
 }
 
-/** Credit that InterRide gives out; the rest of a wallet is the owner's own money. */
+/** Credit that Ride2Geda gives out; the rest of a wallet is the owner's own money. */
 const CREDIT_TYPES = new Set(["goodwill_credit", "promo_credit", "credit_expired", "booking_payment"]);
 export const CHECKS_FOR: Record<KycCaseDetail["subjectType"], RunnableCheckType[]> = { customer: ["nin", "face_match"], driver: ["nin", "driving_licence", "face_match", "bank_account"], company: ["cac"] };
 
@@ -187,8 +187,8 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
   const pending = new Map<string, () => void>();
   const target = wallets.filter((w) => w.status === "active");
   const approvals: Approval[] = [
-    { id: "apr-1", type: "wallet_change", summary: `InterRide credit for ${target[4]!.owner.legalName}`, amountKobo: 250_000, targetType: "wallet", targetId: target[4]!.id, reason: "Driver arrived two hours late", status: "waiting", requestedBy: { id: "demo-support", name: "Demo Support" }, decidedBy: null, decisionNote: null, createdAt: iso(now - 3 * HOUR), decidedAt: null },
-    { id: "apr-2", type: "wallet_change", summary: `InterRide credit for ${target[9]!.owner.legalName}`, amountKobo: 5_000_000, targetType: "wallet", targetId: target[9]!.id, reason: "Compensation", status: "declined", requestedBy: { id: "demo-support", name: "Demo Support" }, decidedBy: { id: "demo-finance", name: "Demo Finance" }, decisionNote: "Far above the fare paid. Ask again with the booking reference.", createdAt: iso(now - 50 * HOUR), decidedAt: iso(now - 47 * HOUR) },
+    { id: "apr-1", type: "wallet_change", summary: `Ride2Geda credit for ${target[4]!.owner.legalName}`, amountKobo: 250_000, targetType: "wallet", targetId: target[4]!.id, reason: "Driver arrived two hours late", status: "waiting", requestedBy: { id: "demo-support", name: "Demo Support" }, decidedBy: null, decisionNote: null, createdAt: iso(now - 3 * HOUR), decidedAt: null },
+    { id: "apr-2", type: "wallet_change", summary: `Ride2Geda credit for ${target[9]!.owner.legalName}`, amountKobo: 5_000_000, targetType: "wallet", targetId: target[9]!.id, reason: "Compensation", status: "declined", requestedBy: { id: "demo-support", name: "Demo Support" }, decidedBy: { id: "demo-finance", name: "Demo Finance" }, decisionNote: "Far above the fare paid. Ask again with the booking reference.", createdAt: iso(now - 50 * HOUR), decidedAt: iso(now - 47 * HOUR) },
   ];
   pending.set("apr-1", () => enter({ wallets, entries }, target[4]!.id, { type: "goodwill_credit", bucket: "credit", amountKobo: 250_000, note: "Driver arrived two hours late", expiresOn: day(now + 90 * DAY) }));
 

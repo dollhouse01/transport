@@ -13,7 +13,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const file = await api.exportList(list, Object.fromEntries(request.nextUrl.searchParams));
     return new Response(file.body, {
-      headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="interride-${list}-${today()}.csv"`, "cache-control": "private, no-store" },
+      headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="ride2geda-${list}-${today()}.csv"`, "cache-control": "private, no-store" },
     });
   } catch (error) {
     if (error instanceof SignedOut) return new Response("Your sign-in has ended. Sign in again.", { status: 401 });

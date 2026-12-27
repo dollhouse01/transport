@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "InterRide console", template: "%s · InterRide console" },
+  title: { default: "Ride2Geda console", template: "%s · Ride2Geda console" },
   icons: "/icon.svg",
   robots: { index: false, follow: false },
 };

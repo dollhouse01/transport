@@ -1,6 +1,6 @@
-# InterRide web console
+# Ride2Geda web console
 
-The administration dashboard for InterRide. Passengers and drivers use the mobile app.
+The administration dashboard for Ride2Geda. Passengers and drivers use the mobile app.
 
 | Area | What it holds |
 |---|---|
@@ -57,3 +57,4 @@ TRUST_PROXY=1     # how many proxies (load balancer, nginx) stand in front of th
 - Live pages ask the server again every 20 to 30 seconds. The browser has no socket, because that would need the token. Opening the route a vehicle travelled is written to the audit log, so it is loaded only when asked for.
 - The map (`src/lib/nigeria.json`) is drawn by the console from Natural Earth's public domain state outlines. No map service sees where anyone is.
 - Two-step sign-in is under "Your sign-in". On sample data the code is always 123456.
+- The look comes from the launch posters: colours are at the top of `src/app/globals.css`, the typeface is Bricolage Grotesque (headings and logo). Settings such as `INTERRIDE_API_URL`, the API's header names and the contract file keep the project's first name, because the API uses them too.
