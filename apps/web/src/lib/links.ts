@@ -4,6 +4,8 @@ import type { Notification } from '@/api/contract';
 export function linkFor({ type, data }: Pick<Notification, 'type' | 'data'>): string | null {
   if (type === 'driver_status_changed' || type === 'vehicle_status_changed') return '/driver';
   if (type === 'payout_paid') return '/driver';
+  if (type === 'kyc_status_changed') return '/identity';
+  if (type === 'wallet_changed') return '/wallet';
   if (type === 'ticket_updated') return '/help';
   if (data.negotiationId && !data.bookingId) return `/offers/${data.negotiationId}`;
   if (data.bookingId) return `/bookings/${data.bookingId}${type === 'message_received' ? '#messages' : ''}`;

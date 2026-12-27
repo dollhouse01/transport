@@ -51,6 +51,7 @@ function View({ t }: { t: Trip }) {
 function Deal({ t, start }: { t: Trip; start: number }) {
   const go = useNavigate();
   const { status } = useSession();
+  const me = useMe();
   const config = useConfig();
   const [wanted, setWanted] = useState(Math.max(1, Math.trunc(start)));
   const seats = Math.min(wanted, t.seatsAvailable);
@@ -64,6 +65,7 @@ function Deal({ t, start }: { t: Trip; start: number }) {
   const book = useAction(() => api.book({ tripId: t.id, seats }), (b) => void go(`/bookings/${b.id}/pay`));
   const offer = useAction(() => api.startNegotiation({ tripId: t.id, seats, amountPerSeatKobo: amount! }), (n) => void go(`/offers/${n.id}`));
   const signIn = () => void go(`/login?next=${encodeURIComponent(`/trips/${t.id}?seats=${seats}`)}`);
+  const unverified = !!config.data?.customerKycRequired && !!me.data && me.data.kycStatus !== 'approved';
   const act = (run: () => void) => (status === 'signed-in' ? run() : signIn());
   const fare = full * seats;
   const fee = config.data ? feeOf(config.data.fee, fare) : null;
@@ -73,8 +75,9 @@ function Deal({ t, start }: { t: Trip; start: number }) {
       <Stepper label="Seats" value={seats} max={t.seatsAvailable} onChange={setWanted} />
       <p className="muted">{seatsLabel(t.seatsAvailable)} left</p>
       <div className="lines"><Line label={`${naira(full)} × ${seatsLabel(seats)}`} value={naira(fare)} />{fee !== null ? <><Line label="Booking fee" value={naira(fee)} /><Line strong label="Total" value={naira(fare + fee)} /></> : null}</div>
+      {unverified ? <Notice tone="wait" title={me.data?.kycStatus === 'pending' ? 'We’re checking your identity' : 'Verify your identity first'}>{me.data?.kycStatus === 'pending' ? 'You can book as soon as that’s done.' : <>It’s needed before you book or send an offer. <Link to="/identity">Start the check</Link></>}</Notice> : null}
       <Problem of={book.error} />
-      <Button wide busy={book.isPending} disabled={status === 'loading'} onClick={() => act(() => book.mutate())}>Book at this fare</Button>
+      <Button wide busy={book.isPending} disabled={status === 'loading' || unverified} onClick={() => act(() => book.mutate())}>Book at this fare</Button>
       <div className="or"><span>or</span></div>
       {running ? <Notice tone="wait" title="You have an offer on this ride"><Link to={`/offers/${running.id}`}>Open your offer</Link></Notice> : (
         <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (!wrong) act(() => offer.mutate()); }}>
@@ -82,7 +85,7 @@ function Deal({ t, start }: { t: Trip; start: number }) {
           <input type="range" aria-label="Your price per seat" min={low / 100} max={full / 100} step={100} value={Math.min(full, Math.max(low, amount ?? low)) / 100} onChange={(e) => setText(e.target.value)} />
           <Field label="Your price per seat (₦)" inputMode="numeric" value={text} onChange={(e) => setText(e.target.value)} error={tried ? wrong : null} hint={`From ${naira(low)} to ${naira(full)}. Sending an offer doesn’t hold a seat.`} />
           <Problem of={offer.error} />
-          <Button type="submit" kind="gold" wide busy={offer.isPending} disabled={status === 'loading'}>Send offer</Button>
+          <Button type="submit" kind="gold" wide busy={offer.isPending} disabled={status === 'loading' || unverified}>Send offer</Button>
         </form>
       )}
       {status === 'signed-out' ? <p className="muted">You’ll log in or sign up first.</p> : null}

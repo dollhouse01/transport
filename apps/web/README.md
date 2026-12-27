@@ -15,7 +15,7 @@ npm run build    # checks types, then writes dist/
 
 Without settings the site is a **demo**: made-up trips and drivers in the browser, no server and no money. "Use the sample account" on the log in page can ride and drive; the sign-up code is 123456. Dashed boxes play the other side.
 
-For the real backend copy `.env.example` to `.env`, and start the API with `PAYMENT_RETURN_URL=http://localhost:3000/payment` so that checkout comes back here. The API allows http://localhost:3000 by default; add a deployed address to its `CORS_ORIGINS`.
+For the real backend copy `.env.example` to `.env`, and start the API. It allows http://localhost:3000 and sends people back to http://localhost:3000/payment after checkout by default. For a deployed site, set its `CORS_ORIGINS` and `WEB_PAYMENT_RETURN_URL`.
 
 ## Put it online
 
@@ -43,10 +43,10 @@ The build writes finished HTML for the home page, the help pages and each popula
 
 - The server decides. Buttons come from the `can` part of each record, and a payment counts only when `GET /payments/:reference` says so.
 - Money is whole kobo. Times are Nigerian time whatever the computer says.
-- A refresh token works once, so browser tabs take turns to renew the sign-in (`navigator.locks`).
+- A refresh token works once, so browser tabs take turns to renew the sign-in (`navigator.locks`) and share the result. Renew only when the access token runs out: a page closed before the answer arrives loses the sign-in.
 
 ## Before real users
 
 - Terms of Service and Privacy Policy: `/legal` says they are not published yet.
-- The refresh token is in `localStorage`. An httpOnly cookie would protect it better, and needs a change in the API.
-- The wallet and customer KYC of contract v1.1 are not here yet.
+- The sign-in tokens are in `localStorage`. An httpOnly cookie would protect them better, and needs a change in the API.
+- Adding money to the wallet, and requiring an identity check before booking, are settings in the admin console. Both start switched off.

@@ -3,7 +3,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { AppError, type InterRideApi } from '@/api/client';
 import type { Me, Session } from '@/api/contract';
 import { DemoBackend } from '@/api/demo';
-import { HttpApi, type TokenStore } from '@/api/http';
+import { HttpApi, type SavedSession, type TokenStore } from '@/api/http';
 import { connectRealtime } from './realtime';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '');
@@ -15,7 +15,7 @@ export const makeClient = () => new QueryClient({
   },
 });
 
-const TOKEN = 'interride.refresh';
+const TOKEN = 'interride.session';
 /** Storage can be switched off in a browser. Then the sign-in simply lasts until the page closes. */
 const memory = new Map<string, string>();
 const load = (key: string) => { try { return localStorage.getItem(key); } catch { return memory.get(key) ?? null; } };
@@ -24,8 +24,8 @@ const save = (key: string, value: string | null) => {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* kept in memory */ }
 };
 const tokens: TokenStore = {
-  get: async () => load(TOKEN),
-  set: async (t) => save(TOKEN, t),
+  get: async () => JSON.parse(load(TOKEN) ?? 'null') as SavedSession | null,
+  set: async (s) => save(TOKEN, s && JSON.stringify(s)),
   // A refresh token works once, and using it twice ends the sign-in. So tabs take turns.
   exclusive: (work) => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('interride.refresh', work) as ReturnType<typeof work> : work()),
 };

@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { Booking } from '@/api/contract';
+import { AppError } from '@/api/client';
+import type { Booking, TopUp } from '@/api/contract';
 import { agoLabel, countdown, dateTimeLabel, naira, seatsLabel, timeLabel } from '@/lib/format';
 import { bookingLook } from '@/lib/status';
+import { walletPart } from '@/lib/wallet';
 import { api, demo, live, useConfig } from '@/state/session';
 import { useAction } from '@/state/useAction';
 import { Icon } from '@/ui/Icon';
-import { Area, Button, ButtonLink, Card, Chip, Dialog, Empty, Line, Loaded, Loading, Notice, Problem, useTimeLeft, useTitle } from '@/ui/kit';
-import { carLabel, DemoControl, DriverBlock, FileField, PriceLines, ReasonDialog, route, Timeline, useBooking } from '@/ui/parts';
+import { Area, Button, ButtonLink, Card, Chip, Dialog, Empty, Line, Loaded, Loading, Notice, Problem, Tick, useTimeLeft, useTitle } from '@/ui/kit';
+import { carLabel, DemoCheckout, DemoControl, DriverBlock, FileField, PriceLines, ReasonDialog, route, Timeline, useBooking } from '@/ui/parts';
+import { useWallet } from './Wallet';
 
 export function BookingPage() {
   const { id = '' } = useParams();
@@ -21,7 +24,7 @@ const REASONS = ['My plans changed', 'I found another way to travel', 'I booked 
 const NEWS: Partial<Record<Booking['status'], [string, string]>> = {
   expired: ['The seat hold ended', 'Payment was not completed in time, so the seat went back on sale. You can book again if seats are left.'],
   cancelled: ['This booking was cancelled', 'Nothing more is needed from you.'],
-  refund_pending: ['Your refund is on its way', 'Banks usually take a few working days to show it.'],
+  refund_pending: ['Your refund is on its way', 'Money for your InterRide wallet is there within minutes. A card or bank account can take a few working days.'],
   disputed: ['We’re looking into it', 'The driver’s payment is on hold until our team has decided. You’ll get a notification.'],
   no_show: ['You were marked as a no-show', 'If that’s wrong, report a problem and our team will look into it.'],
 };
@@ -32,7 +35,10 @@ function View({ b }: { b: Booking }) {
   const t = b.trip;
   const driving = b.myRole === 'driver';
   const preview = useQuery({ queryKey: ['cancellation', b.id], queryFn: () => api.cancellation(b.id), enabled: open === 'cancel' && !!b.confirmedAt });
-  const cancel = useAction((reason: string) => api.cancelBooking(b.id, reason), close);
+  const [refundTo, setRefundTo] = useState<'original' | 'wallet'>('original');
+  const cancel = useAction((reason: string) => api.cancelBooking(b.id, { reason, refundTo }), close);
+  // The card's part of a refund goes back first. Without one there is nothing to choose.
+  const cardPaid = b.totalKobo > b.fromWalletKobo;
   const arrive = useAction(() => api.confirmArrival(b.id));
   const place = useQuery({ queryKey: ['location', t.id], queryFn: () => api.tripLocation(t.id), enabled: b.status === 'in_progress' && !driving && t.status === 'in_progress', refetchInterval: 20000 });
   const news = NEWS[b.status];
@@ -54,14 +60,18 @@ function View({ b }: { b: Booking }) {
         {!driving ? <DemoSteps b={b} /> : null}
       </div>
       <aside className="stack">
-        <Card><h2>{seatsLabel(b.seats)}</h2><PriceLines b={b} />{b.refundedKobo ? <Line label="Refunded" value={naira(b.refundedKobo)} /> : null}
+        <Card><h2>{seatsLabel(b.seats)}</h2><PriceLines b={b} />{b.fromWalletKobo ? <Line label="Paid from your wallet" value={naira(b.fromWalletKobo)} /> : null}{b.refundedKobo ? <Line label="Refunded" value={naira(b.refundedKobo)} /> : null}
           {b.can.pay ? <ButtonLink wide to={`/bookings/${b.id}/pay`}>Pay {naira(b.totalKobo)}</ButtonLink> : null}
           {b.confirmedAt && !driving ? <Button wide kind="plain" onClick={() => setOpen('receipt')}>View receipt</Button> : null}</Card>
         {aboard ? <Button wide kind="danger" icon="alert" onClick={() => setOpen('sos')}>SOS</Button> : null}
         {b.can.cancel || b.can.dispute ? <Card>{b.can.dispute ? <Button wide kind="plain" onClick={() => setOpen('dispute')}>Report a problem</Button> : null}{b.can.cancel ? <Button wide kind="text" onClick={() => { cancel.reset(); setOpen('cancel'); }}>Cancel booking</Button> : null}</Card> : null}
       </aside>
       <ReasonDialog open={open === 'cancel'} onClose={close} title="Cancel this booking?" reasons={REASONS} confirm="Cancel booking" busy={cancel.isPending} error={cancel.error} onConfirm={(r) => cancel.mutate(r)}
-        body={!b.confirmedAt ? 'You haven’t paid, so there is nothing to refund.' : preview.data ? <><b>You get {naira(preview.data.refundKobo)} back.</b> {preview.data.explanation}</> : preview.isError ? 'We couldn’t work out your refund. Close this and try again.' : 'Working out your refund…'} />
+        body={!b.confirmedAt ? 'You haven’t paid, so there is nothing to refund.' : preview.data ? <><b>You get {naira(preview.data.refundKobo)} back.</b> {preview.data.explanation}</> : preview.isError ? 'We couldn’t work out your refund. Close this and try again.' : 'Working out your refund…'}>
+        {b.confirmedAt && preview.data?.refundKobo ? cardPaid ? <fieldset className="radios"><legend>Where should your refund go?</legend>
+          <label><input type="radio" name="refund" checked={refundTo === 'original'} onChange={() => setRefundTo('original')} /><span>Back to how I paid, usually in a few working days</span></label>
+          <label><input type="radio" name="refund" checked={refundTo === 'wallet'} onChange={() => setRefundTo('wallet')} /><span>To my InterRide wallet within minutes, to spend on another ride</span></label></fieldset> : <p>It goes back to your InterRide wallet within minutes.</p> : null}
+      </ReasonDialog>
       <Dispute b={b} open={open === 'dispute'} onClose={close} />
       <SosDialog tripId={t.id} open={open === 'sos'} onClose={close} />
       <Receipt id={b.id} open={open === 'receipt'} onClose={close} />
@@ -147,9 +157,17 @@ function Pay({ b }: { b: Booking }) {
   const config = useConfig();
   const left = useTimeLeft(b.payBefore);
   const [reference, setReference] = useState<string | null>(null);
+  const [wanted, setWanted] = useState(true);
+  const { data: wallet, isError: walletFailed } = useWallet(b.can.pay);
+  // Part of the wallet may already be set aside for this booking, from an earlier try.
+  const spendable = wallet?.status === 'active' ? walletPart(b.totalKobo, wallet.balanceKobo + wallet.creditKobo + b.fromWalletKobo) : 0;
+  const fromWallet = wanted ? spendable : 0;
   const pay = useAction(async () => {
-    const { payment, checkoutUrl } = await api.initializePayment({ bookingId: b.id });
-    if (demo) setReference(payment.reference); else window.location.assign(checkoutUrl);
+    const { payment, checkoutUrl } = await api.initializePayment({ bookingId: b.id, useWallet: fromWallet > 0 });
+    // No checkout means that the wallet paid for everything.
+    if (!checkoutUrl) void go(`/payment?reference=${payment.reference}`);
+    else if (demo) setReference(payment.reference);
+    else window.location.assign(checkoutUrl);
   });
   const c = config.data?.cancellation;
   if (!b.can.pay) return <Empty title={b.status === 'expired' ? 'The seat hold has ended' : 'Nothing to pay here'} body={b.status === 'expired' ? 'Payment was not completed in time. You can book the ride again if seats are left.' : 'This booking isn’t waiting for payment.'}><ButtonLink to={b.status === 'expired' ? `/trips/${b.trip.id}` : `/bookings/${b.id}`}>{b.status === 'expired' ? 'See the ride' : 'Open booking'}</ButtonLink></Empty>;
@@ -159,11 +177,24 @@ function Pay({ b }: { b: Booking }) {
         {b.payBefore ? <Notice tone="wait" title={`Held for you for ${countdown(left)}`}>Pay before then, or {b.seats === 1 ? 'the seat goes' : 'the seats go'} back on sale.</Notice> : null}
         <Card><Timeline trip={b.trip} /><DriverBlock driver={b.trip.driver} trip={b.trip} /></Card>
         {c ? <Card><h2>If you cancel</h2><p>{c.fullRefundHoursBefore} hours or more before departure, the whole fare comes back. Later than that, {c.lateRefundPercent}% of it. The booking fee {c.feeRefundable ? 'comes back too' : 'is not refunded'}.</p></Card> : null}</div>
-      <aside><Card className="deal"><h2>Your total</h2><PriceLines b={b} /><Problem of={pay.error} />
-        {reference ? <><DemoControl title="The payment goes through" hint="On the live site, Paystack’s secure page opens here." run={(d) => d.demoSettlePayment(reference, true).then(() => go(`/payment?reference=${reference}`))} /><Button kind="text" wide onClick={() => void demo!.demoSettlePayment(reference, false).then(() => go(`/payment?reference=${reference}`))}>The payment fails</Button></>
-          : <><Button wide icon="lock" busy={pay.isPending} onClick={() => pay.mutate()}>Pay {naira(b.totalKobo)}</Button><p className="muted">You pay on Paystack’s secure page. InterRide never sees your card.</p></>}</Card></aside>
+      <aside><Card className="deal"><h2>Your total</h2><PriceLines b={b} />
+        {spendable && !reference ? <Tick checked={wanted} onChange={setWanted}>Use {naira(spendable)} from my wallet</Tick> : null}
+        {fromWallet ? <div className="lines"><Line label="From your wallet" value={naira(fromWallet)} /><Line strong label="Left to pay" value={naira(b.totalKobo - fromWallet)} /></div> : null}
+        <Problem of={pay.error} />
+        {reference ? <DemoCheckout reference={reference} done={() => void go(`/payment?reference=${reference}`)} />
+          : <><Button wide icon="lock" busy={pay.isPending} disabled={!wallet && !walletFailed} onClick={() => pay.mutate()}>{fromWallet === b.totalKobo ? 'Pay from my wallet' : `Pay ${naira(b.totalKobo - fromWallet)}`}</Button>{fromWallet === b.totalKobo ? null : <p className="muted">You pay on Paystack’s secure page. InterRide never sees your card.</p>}</>}</Card></aside>
     </div>
   );
+}
+
+/** A reference is for a booking or for money added to the wallet. The server knows which. */
+async function lookUp(reference: string) {
+  try {
+    return { payment: await api.payment(reference) };
+  } catch (e) {
+    if (!(e instanceof AppError) || e.code !== 'NOT_FOUND') throw e;
+    return { topUp: await api.topUp(reference) };
+  }
 }
 
 /** Where the gateway sends people back to. The server alone says whether money arrived. */
@@ -171,14 +202,25 @@ export function PaymentResult() {
   useTitle('Payment');
   const [q] = useSearchParams();
   const reference = q.get('reference') ?? '';
-  const p = useQuery({ queryKey: ['payment', reference], queryFn: () => api.payment(reference), enabled: !!reference, refetchInterval: (x) => (!x.state.data || x.state.data.status === 'pending' ? 3000 : false) });
+  const p = useQuery({ queryKey: ['payment', reference], queryFn: () => lookUp(reference), enabled: !!reference, refetchInterval: ({ state: { data } }) => (!data || (data.payment ?? data.topUp).status === 'pending' ? 3000 : false) });
   if (!reference) return <Empty title="No payment to show"><ButtonLink to="/my/bookings">Your bookings</ButtonLink></Empty>;
-  return <div className="in band"><Loaded q={p}>{(x) => <Result bookingId={x.bookingId} status={x.status} reason={x.failureReason} />}</Loaded></div>;
+  return <div className="in band"><Loaded q={p}>{({ payment: x, topUp }) => (x ? <Result bookingId={x.bookingId} status={x.status} reason={x.failureReason} /> : <TopUpResult t={topUp} />)}</Loaded></div>;
+}
+function TopUpResult({ t }: { t: TopUp }) {
+  const slow = useSlow();
+  const open = <ButtonLink to="/wallet">Open wallet</ButtonLink>;
+  if (t.status === 'failed') return <Empty title="The payment didn’t go through" body="No money was added to your wallet. You can try again.">{open}</Empty>;
+  if (t.status === 'pending') return <><Loading /><Empty title="Checking your payment" body={slow ? 'This is taking longer than usual. If you paid, it’s safe to leave: the money will be in your wallet as soon as the bank answers.' : 'Please wait a moment.'}>{slow ? open : null}</Empty></>;
+  return <div className="paid"><span><Icon name="check" size={48} /></span><Empty title={`${naira(t.amountKobo)} added`} body="It’s in your wallet, ready for your next ride.">{open}</Empty></div>;
+}
+function useSlow() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 20000); return () => clearTimeout(t); }, []);
+  return slow;
 }
 function Result({ bookingId, status, reason }: { bookingId: string; status: string; reason: string | null }) {
   const b = useBooking(bookingId).data;
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 20000); return () => clearTimeout(t); }, []);
+  const slow = useSlow();
   const open = <ButtonLink to={`/bookings/${bookingId}`}>Open booking</ButtonLink>;
   const again = b?.can.pay ? <ButtonLink to={`/bookings/${bookingId}/pay`}>Try again</ButtonLink> : null;
   if (status === 'failed') return <Empty title="The payment didn’t go through" body={`${reason ?? 'No money was taken for this booking.'} ${b?.can.pay ? 'Your seat is still held, so you can try again.' : 'The seat hold has ended.'}`}>{again ?? open}</Empty>;

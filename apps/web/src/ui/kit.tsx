@@ -53,6 +53,10 @@ export function Stepper({ label, value, min = 1, max, onChange }: { label: strin
   );
 }
 
+export const Tick = ({ checked, onChange, error, children }: { checked: boolean; onChange: (on: boolean) => void; error?: string | null; children: ReactNode }) => (
+  <div><label className="tick"><input type="checkbox" checked={checked} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>{error ? <p className="err">{error}</p> : null}</div>
+);
+
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => <section className={`card ${className}`}>{children}</section>;
 export const Chip = ({ label, tone = 'good' }: { label: string; tone?: string }) => <span className={`chip ${tone}`}>{label}</span>;
 export const Line = ({ label, value, strong }: { label: string; value: ReactNode; strong?: boolean }) => <div className={`line ${strong ? 'strong' : ''}`}><span>{label}</span><span>{value}</span></div>;
@@ -60,7 +64,7 @@ export function Notice({ tone = 'good', title, children }: { tone?: 'good' | 'wa
   return <div className={`notice ${tone}`} role={tone === 'bad' ? 'alert' : undefined}>{title ? <strong>{title}</strong> : null}{children ? <div>{children}</div> : null}</div>;
 }
 export const problem = (e: unknown) => (e instanceof AppError ? e.message : 'Something went wrong. Please try again.');
-export const Problem = ({ of: e }: { of: unknown }) => (e ? <Notice tone="bad">{problem(e)}</Notice> : null);
+export const Problem = ({ of: e }: { of: unknown }) => (e ? <Notice tone="bad">{problem(e)}{e instanceof AppError && e.code === 'KYC_REQUIRED' ? <> <Link to="/identity">Verify your identity</Link></> : null}</Notice> : null);
 
 export const Loading = () => <div className="loading" role="status"><span className="spin" /><span className="sr">Loading</span></div>;
 export const LoadFailed = ({ error, retry }: { error: unknown; retry: () => void }) => <Empty title="This didn't load" body={problem(error)}><Button kind="plain" onClick={retry}>Try again</Button></Empty>;

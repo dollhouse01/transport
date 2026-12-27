@@ -6,12 +6,14 @@ import { DrivePage } from './pages/Drive';
 import { DriverPage } from './pages/Driver';
 import { Home } from './pages/Home';
 import { Help, HowItWorks, Legal, RouteList, RoutePage, Safety } from './pages/Info';
+import { IdentityPage } from './pages/Identity';
 import { MyBookings, MyLayout, MyOffers, MyTrips, Notifications, Profile } from './pages/My';
 import { NotFound } from './pages/NotFound';
 import { OfferPage } from './pages/Offer';
 import { Publish } from './pages/Publish';
 import { SearchPage } from './pages/Search';
 import { TripPage } from './pages/Trip';
+import { WalletPage } from './pages/Wallet';
 import { SessionProvider } from './state/session';
 import { Layout } from './ui/Layout';
 import { SignedIn } from './ui/parts';
@@ -47,6 +49,8 @@ export const App = ({ client }: { client: QueryClient }) => (
           <Route path="offers/:id" element={<OfferPage />} />
           <Route path="drive/:id" element={<DrivePage />} />
           <Route path="driver" element={<DriverPage />} />
+          <Route path="wallet" element={<WalletPage />} />
+          <Route path="identity" element={<IdentityPage />} />
           <Route path="account" element={<Profile />} />
           <Route path="notifications" element={<Notifications />} />
         </Route>

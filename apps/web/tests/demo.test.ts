@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { DEMO_CONFIG, DEMO_OTP, DemoBackend } from '@/api/demo';
 import { watInstant } from '@/lib/format';
+import { walletPart } from '@/lib/wallet';
 
 let now: number;
 let api: DemoBackend;
@@ -126,4 +127,50 @@ test('a driver who cancels sends everyone their money back', async () => {
   pass(4000);
   await api.cancelTrip(t.id, 'I am unwell');
   expect((await api.tripBookings(t.id))[0].status).toBe('refund_pending');
+});
+
+test('the wallet pays first, gives its part back, and can pay for everything', async () => {
+  expect(await api.redeem('welcome')).toMatchObject({ balanceKobo: 0, creditKobo: 200000 });
+  await expect(api.redeem('WELCOME')).rejects.toEqual(code('PROMO_INVALID'));
+  const [t] = await find();
+  const b = await api.book({ tripId: t.id, seats: 1 });
+  const { payment, checkoutUrl } = await api.initializePayment({ bookingId: b.id, useWallet: true });
+  expect(checkoutUrl).not.toBe('');
+  expect(payment.amountKobo).toBe(b.totalKobo - 200000);
+  expect(await api.booking(b.id)).toMatchObject({ fromWalletKobo: 200000 });
+  await api.initializePayment({ bookingId: b.id, useWallet: false });
+  expect(await api.wallet()).toMatchObject({ creditKobo: 200000 });
+
+  const { topUp } = await api.startTopUp(2000000);
+  await api.demoSettlePayment(topUp.reference, true);
+  expect(await api.topUp(topUp.reference)).toMatchObject({ status: 'successful' });
+  const all = await api.initializePayment({ bookingId: b.id, useWallet: true });
+  expect(all).toMatchObject({ checkoutUrl: '', payment: { status: 'successful', gateway: 'wallet' } });
+  expect((await api.booking(b.id)).status).toBe('confirmed');
+  expect(await api.wallet()).toMatchObject({ creditKobo: 0, balanceKobo: 2000000 + 200000 - b.totalKobo });
+});
+
+test('a card refund goes back to the card, or to the wallet when asked', async () => {
+  for (const refundTo of ['original', 'wallet'] as const) {
+    const [t] = await find();
+    const b = await api.book({ tripId: t.id, seats: 1 });
+    await api.demoSettlePayment((await api.initializePayment({ bookingId: b.id })).payment.reference, true);
+    const { refundKobo } = await api.cancellation(b.id);
+    expect((await api.cancelBooking(b.id, { reason: 'Plans changed', refundTo })).status).toBe(refundTo === 'wallet' ? 'refunded' : 'refund_pending');
+    expect((await api.wallet()).balanceKobo).toBe(refundTo === 'wallet' ? refundKobo : 0);
+  }
+});
+
+test('an identity check needs agreement, then a decision', async () => {
+  const input = { dateOfBirth: '1995-05-05', identityType: 'nin' as const, identityNumber: '12345678901', identityFileId: 'a', selfieFileId: 'b', address: '1 Sample Street, Jos', identityCheckConsent: true as const };
+  await expect(api.submitKyc({ ...input, identityCheckConsent: false as never })).rejects.toEqual(code('CONSENT_REQUIRED'));
+  expect(await api.submitKyc(input)).toMatchObject({ status: 'pending', identityNumberMasked: '•••••••8901' });
+  await api.demoApproveKyc();
+  expect((await api.me()).kycStatus).toBe('approved');
+});
+
+test('a card payment is never smaller than the gateway takes', () => {
+  expect(walletPart(1000000, 0)).toBe(0);
+  expect(walletPart(1000000, 995000)).toBe(990000);
+  expect(walletPart(1000000, 2000000)).toBe(1000000);
 });

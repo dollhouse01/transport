@@ -82,14 +82,15 @@ export const RowCard = ({ to, trip, chip, children }: { to: string; trip: Trip; 
 );
 
 /** Asks for a reason, then for the go-ahead. */
-export function ReasonDialog({ open, onClose, title, body, reasons, confirm, busy, error, onConfirm }: {
-  open: boolean; onClose: () => void; title: string; body?: ReactNode; reasons: string[]; confirm: string; busy: boolean; error: unknown; onConfirm: (reason: string) => void;
+export function ReasonDialog({ open, onClose, title, body, children, reasons, confirm, busy, error, onConfirm }: {
+  open: boolean; onClose: () => void; title: string; body?: ReactNode; children?: ReactNode; reasons: string[]; confirm: string; busy: boolean; error: unknown; onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState('');
   return (
     <Dialog {...{ open, onClose, title }}>
       {body ? <p>{body}</p> : null}
       <fieldset className="radios"><legend>Why?</legend>{reasons.map((r) => <label key={r}><input type="radio" name="reason" checked={r === reason} onChange={() => setReason(r)} />{r}</label>)}</fieldset>
+      {children}
       <Problem of={error} />
       <Button kind="danger" wide disabled={!reason} busy={busy} onClick={() => onConfirm(reason)}>{confirm}</Button>
     </Dialog>
@@ -116,6 +117,11 @@ export function DemoControl({ title, hint, run }: { title: string; hint: string;
   const go = useAction(() => run(demo!));
   if (!demo) return null;
   return <div className="demo"><p><b>Demo.</b> {hint}</p><Button kind="plain" busy={go.isPending} onClick={() => go.mutate()}>{title}</Button></div>;
+}
+
+/** Stands in for the gateway's own payment page. */
+export function DemoCheckout({ reference, done }: { reference: string; done: () => void }) {
+  return <><DemoControl title="The payment goes through" hint="On the live site, Paystack’s secure page opens here." run={(d) => d.demoSettlePayment(reference, true).then(done)} /><Button kind="text" wide onClick={() => void demo!.demoSettlePayment(reference, false).then(done)}>The payment fails</Button></>;
 }
 
 export const useBooking = (id: string) => useQuery({ queryKey: ['booking', id], queryFn: () => api.booking(id), ...live() });

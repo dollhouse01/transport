@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { IdentityType, Vehicle, VehicleDocumentInput, VehicleDocumentType } from '@/api/contract';
 import { dateTimeLabel, naira, watDate } from '@/lib/format';
+import { IDENTITY_TYPES, identityNumberError } from '@/lib/identity';
 import { settlementLook, verificationLook } from '@/lib/status';
 import { api, live, useMe } from '@/state/session';
 import { useAction } from '@/state/useAction';
-import { Button, ButtonLink, Card, Chip, Dialog, Field, Loaded, Notice, Problem, Select, Stepper, useTitle } from '@/ui/kit';
+import { Button, ButtonLink, Card, Chip, Dialog, Field, Loaded, Notice, Problem, Select, Stepper, Tick, useTitle } from '@/ui/kit';
 import { carLabel, DemoControl, FileField } from '@/ui/parts';
 
 export const useVerification = (on = true) => useQuery({ queryKey: ['driver'], queryFn: api.driverVerification, enabled: on, ...live(30000) });
@@ -42,26 +43,29 @@ function VerifyForm({ done }: { done: () => void }) {
   const adult = `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`;
   const [f, setF] = useState({ dob: '', idType: 'nin' as IdentityType, idNumber: '', licence: '', expiry: '' });
   const [files, setFiles] = useState<{ id?: string; licence?: string; selfie?: string }>({});
+  const [agreed, setAgreed] = useState(false);
   const [tried, setTried] = useState(false);
   const errors = {
     dob: !f.dob ? 'Enter your date of birth.' : f.dob > adult ? 'Drivers must be at least 18.' : null,
-    idNumber: f.idType === 'nin' ? (/^\d{11}$/.test(f.idNumber.trim()) ? null : 'A NIN has 11 digits.') : f.idNumber.trim().length >= 6 ? null : 'Enter the number on your ID.',
+    idNumber: identityNumberError(f.idType, f.idNumber),
     licence: f.licence.trim().length >= 8 ? null : 'Enter the number on your driver’s licence.',
     expiry: !f.expiry ? 'Enter the expiry date.' : f.expiry <= today ? 'This licence has run out. Renew it first.' : null,
     files: files.id && files.licence && files.selfie ? null : 'Add all three photos.',
+    agreed: agreed ? null : 'We need your agreement to do this check.',
   };
-  const send = useAction(() => api.submitDriverVerification({ dateOfBirth: f.dob, identityType: f.idType, identityNumber: f.idNumber.trim(), identityFileId: files.id!, licenceNumber: f.licence.trim().toUpperCase(), licenceExpiresOn: f.expiry, licenceFileId: files.licence!, selfieFileId: files.selfie! }), done);
+  const send = useAction(() => api.submitDriverVerification({ dateOfBirth: f.dob, identityType: f.idType, identityNumber: f.idNumber.trim(), identityFileId: files.id!, licenceNumber: f.licence.trim().toUpperCase(), licenceExpiresOn: f.expiry, licenceFileId: files.licence!, selfieFileId: files.selfie!, identityCheckConsent: true }), done);
   const show = (k: keyof typeof errors) => (tried ? errors[k] : null);
   return (
     <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (Object.values(errors).every((x) => !x)) send.mutate(); }}>
       <p>You’re applying as <b>{me.data?.legalName}</b>. The name must match your ID and licence.</p>
       <div className="pair"><Field label="Date of birth" type="date" max={adult} value={f.dob} onChange={(e) => setF({ ...f, dob: e.target.value })} error={show('dob')} />
-        <Select label="ID type" value={f.idType} onChange={(e) => setF({ ...f, idType: e.target.value as IdentityType })} options={[{ value: 'nin', label: 'NIN' }, { value: 'passport', label: 'International passport' }, { value: 'voters_card', label: 'Voter’s card' }]} /></div>
+        <Select label="ID type" value={f.idType} onChange={(e) => setF({ ...f, idType: e.target.value as IdentityType })} options={IDENTITY_TYPES} /></div>
       <Field label="ID number" value={f.idNumber} onChange={(e) => setF({ ...f, idNumber: e.target.value })} error={show('idNumber')} />
       <div className="pair"><Field label="Driver’s licence number" value={f.licence} onChange={(e) => setF({ ...f, licence: e.target.value })} error={show('licence')} /><Field label="Licence expiry date" type="date" min={today} value={f.expiry} onChange={(e) => setF({ ...f, expiry: e.target.value })} error={show('expiry')} /></div>
       <FileField label="Photo of your ID" purpose="identity" value={files.id} onChange={(id) => setFiles((p) => ({ ...p, id }))} error={tried} /><FileField label="Photo of your licence" purpose="licence" value={files.licence} onChange={(licence) => setFiles((p) => ({ ...p, licence }))} error={tried} />
       <FileField label="Selfie" purpose="selfie" hint="Your face, in good light, without a cap or sunglasses" value={files.selfie} onChange={(selfie) => setFiles((p) => ({ ...p, selfie }))} error={tried} />
       {show('files') ? <p className="err">{errors.files}</p> : null}
+      <Tick checked={agreed} onChange={setAgreed} error={show('agreed')}>I agree to InterRide checking these details with the authorities that issued them.</Tick>
       <p className="muted">Only InterRide’s reviewers see these. Passengers see that you’re verified, not your documents.</p>
       <Problem of={send.error} /><Button type="submit" busy={send.isPending}>Send for review</Button>
     </form>

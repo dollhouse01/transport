@@ -41,7 +41,7 @@ test('signing in only leads to a page of this site', () => {
 });
 
 test('cities are found by name or state, best match first', () => {
-  const c = (name: string, state: string) => ({ id: name, name, state });
+  const c = (name: string, state: string) => ({ id: name, name, state, lat: 0, lng: 0 });
   const all = [c('Abuja', 'FCT'), c('Ado-Ekiti', 'Ekiti'), c('Benin City', 'Edo'), c('Ikere-Ekiti', 'Ekiti')];
   expect(matchCities(all, 'be').map((x) => x.name)).toEqual(['Benin City']);
   expect(matchCities(all, 'ekiti')).toHaveLength(2);

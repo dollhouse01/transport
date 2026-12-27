@@ -35,7 +35,7 @@ function Account() {
         <nav>
           <b>{me.data?.legalName}</b>
           <Link to="/my/bookings">Your bookings</Link><Link to="/my/offers">Offers</Link><Link to="/my/trips">Rides you're driving</Link>
-          <Link to="/driver">Driver details and payouts</Link><Link to="/account">Profile</Link><Link to="/help">Help</Link>
+          <Link to="/driver">Driver details and payouts</Link><Link to="/wallet">Wallet</Link><Link to="/account">Profile</Link><Link to="/help">Help</Link>
           <button type="button" onClick={() => void signOut().then(() => go('/'))}>Log out</button>
         </nav>
       </details>

@@ -1,15 +1,18 @@
 import { AppError, type InterRideApi } from './client';
 import type * as C from './contract';
 
+export type SavedSession = Pick<C.Session, 'refreshToken' | 'accessToken' | 'accessTokenExpiresAt'>;
 export interface TokenStore {
-  get(): Promise<string | null>;
-  set(refreshToken: string | null): Promise<void>;
+  get(): Promise<SavedSession | null>;
+  set(session: SavedSession | null): Promise<void>;
   /** Runs the work while no other tab does the same. */
   exclusive?(work: () => Promise<boolean>): Promise<boolean>;
 }
 
 const TIMEOUT_MS = 20000;
 const UPLOAD_TIMEOUT_MS = 90000;
+/** Still good for at least another minute. */
+const isFresh = (s: SavedSession) => Date.parse(s.accessTokenExpiresAt) - Date.now() > 60000;
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
 
 /** The live API. Method for method it follows contract/API.md in dollhouse01/transport. */
@@ -26,13 +29,20 @@ export class HttpApi implements InterRideApi {
     private onSignedOut: () => void,
   ) {}
 
-  /** Signs in with the saved refresh token, if there is one. False means the person must sign in. */
+  /**
+   * Signs in with what was saved, if anything. False means the person must sign in.
+   * Refreshes only when it must: a page closed before the answer arrives loses its only refresh token.
+   */
   async restore(): Promise<boolean> {
-    return (await this.tokens.get()) ? this.refresh() : false;
+    const saved = await this.tokens.get();
+    if (!saved) return false;
+    if (!isFresh(saved)) return this.refresh();
+    this.access = saved.accessToken;
+    return true;
   }
   accessToken = () => this.access;
   /** A token that has not run out, for the realtime connection. */
-  freshToken = async () => { await this.refresh(); return this.access; };
+  freshToken = async () => { await this.restore(); return this.access; };
 
   private async send(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -97,9 +107,11 @@ export class HttpApi implements InterRideApi {
     return this.refreshing;
   }
   private async doRefresh(): Promise<boolean> {
-    const refreshToken = await this.tokens.get();
-    if (!refreshToken) return false;
-    const res = await this.send('POST', '/auth/refresh', { refreshToken });
+    const saved = await this.tokens.get();
+    if (!saved) return false;
+    // Another tab has done it already.
+    if (saved.accessToken !== this.access && isFresh(saved)) { this.access = saved.accessToken; return true; }
+    const res = await this.send('POST', '/auth/refresh', { refreshToken: saved.refreshToken });
     if (res.status === 401 || res.status === 403) {
       this.access = null;
       await this.tokens.set(null);
@@ -111,7 +123,7 @@ export class HttpApi implements InterRideApi {
   }
   private async keep(s: C.Session) {
     this.access = s.accessToken;
-    await this.tokens.set(s.refreshToken);
+    await this.tokens.set({ refreshToken: s.refreshToken, accessToken: s.accessToken, accessTokenExpiresAt: s.accessTokenExpiresAt });
     return s;
   }
 
@@ -131,9 +143,9 @@ export class HttpApi implements InterRideApi {
   forgotPassword = (phone: string) => this.post<C.OtpSentResponse>('/auth/forgot-password', { phone });
   resetPassword = async (b: C.ResetPasswordRequest) => this.keep(await this.post<C.Session>('/auth/reset-password', b));
   logout = async () => {
-    const refreshToken = await this.tokens.get();
+    const saved = await this.tokens.get();
     try {
-      if (refreshToken) await this.post<void>('/auth/logout', { refreshToken });
+      if (saved) await this.post<void>('/auth/logout', { refreshToken: saved.refreshToken });
     } catch { /* signing out must work without a connection */ }
     this.access = null;
     await this.tokens.set(null);
@@ -161,6 +173,13 @@ export class HttpApi implements InterRideApi {
   markNotificationsRead = () => this.post<void>('/notifications/read', {});
   createTicket = (b: C.CreateTicketRequest) => this.post<C.Ticket>('/support/tickets', b);
   tickets = () => this.get<C.Page<C.Ticket>>('/support/tickets', { pageSize: 50 });
+
+  kyc = () => this.get<C.CustomerKyc>('/kyc');
+  submitKyc = (b: C.SubmitKycRequest) => this.post<C.CustomerKyc>('/kyc', b);
+  wallet = () => this.get<C.MyWallet>('/wallet', { pageSize: 50 });
+  redeem = (code: string) => this.post<C.MyWallet>('/wallet/redeem', { code });
+  startTopUp = (amountKobo: C.Kobo) => this.once<C.TopUpResponse>('/wallet/top-ups', { amountKobo, client: 'web' });
+  topUp = (reference: string) => this.get<C.TopUp>(`/wallet/top-ups/${encodeURIComponent(reference)}`);
 
   driverVerification = () => this.get<C.DriverVerification>('/drivers/verification');
   submitDriverVerification = (b: C.SubmitDriverVerificationRequest) => this.post<C.DriverVerification>('/drivers/verification', b);
@@ -197,7 +216,7 @@ export class HttpApi implements InterRideApi {
   book = (b: C.CreateBookingRequest) => this.once<C.Booking>('/bookings', b);
   booking = (id: C.Id) => this.get<C.Booking>(`/bookings/${id}`);
   cancellation = (id: C.Id) => this.get<C.CancellationPreview>(`/bookings/${id}/cancellation`);
-  cancelBooking = (id: C.Id, reason: string) => this.post<C.Booking>(`/bookings/${id}/cancel`, { reason });
+  cancelBooking = (id: C.Id, b: C.CancelBookingRequest) => this.post<C.Booking>(`/bookings/${id}/cancel`, b);
   checkIn = (id: C.Id, code: string) => this.post<C.Booking>(`/bookings/${id}/check-in`, { code });
   markNoShow = (id: C.Id) => this.post<C.Booking>(`/bookings/${id}/no-show`);
   confirmArrival = (id: C.Id) => this.post<C.Booking>(`/bookings/${id}/confirm-arrival`);
@@ -207,6 +226,6 @@ export class HttpApi implements InterRideApi {
   sendMessage = (id: C.Id, body: string) => this.post<C.Message>(`/bookings/${id}/messages`, { body });
   review = (id: C.Id, b: C.ReviewRequest) => this.post<C.Review>(`/bookings/${id}/review`, b);
 
-  initializePayment = (b: C.InitializePaymentRequest) => this.once<C.InitializePaymentResponse>('/payments/initialize', b);
+  initializePayment = (b: C.InitializePaymentRequest) => this.once<C.InitializePaymentResponse>('/payments/initialize', { ...b, client: 'web' });
   payment = (reference: string) => this.get<C.Payment>(`/payments/${encodeURIComponent(reference)}`);
 }

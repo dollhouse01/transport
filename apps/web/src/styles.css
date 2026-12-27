@@ -136,3 +136,5 @@ blockquote { border-top: 1px solid var(--line); padding-top: 14px; } cite { font
 @media (max-width: 480px) { footer .cols { grid-template-columns: minmax(0, 1fr); } .links a[href*=search] span { font-size: 0; } .links a[href*=search] span::before { content: 'Find'; font-size: 15px; } .links a[href*=publish] span { font-size: 0; } .links a[href*=publish] span::before { content: 'Offer'; font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 4s !important; } }
 @media print { header.site, footer.site, main, .demobar { visibility: hidden; } dialog, dialog * { visibility: visible; } }
+.gain { color: var(--green); }
+.card > .carrow:first-child { border-top: 0; padding-top: 0; }
