@@ -283,7 +283,7 @@ export class AccessService {
         actor: {
           type: r.actorType,
           id: r.actorId,
-          name: (r.actorType === 'admin' ? staff.get(r.actorId!)?.name : people.get(r.actorId!)?.legalName) ?? 'InterRide',
+          name: (r.actorType === 'admin' ? staff.get(r.actorId!)?.name : people.get(r.actorId!)?.legalName) ?? 'Ride2Geda',
         },
         changes: Object.entries(r.fields).map(([field, [before, after]]) => ({ field: camel(field), before, after })),
         createdAt: iso(r.createdAt),

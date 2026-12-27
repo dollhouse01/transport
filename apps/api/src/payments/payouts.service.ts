@@ -195,7 +195,7 @@ export class PayoutsService {
         reference: s.transferReference!,
         amountKobo: s.amountKobo,
         recipientCode,
-        reason: `InterRide ${reference}`,
+        reason: `Ride2Geda ${reference}`,
       });
       await this.apply(id, s.transferReference!, result);
     } catch (error) {

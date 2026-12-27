@@ -33,7 +33,7 @@ import { admins, bookings as bookingTable, payments as paymentTable, tripLocatio
 
 if (config.NODE_ENV === 'production') throw new Error('The demo data has public passwords. Never load it in production.');
 
-const PASSWORD = 'interride-demo';
+const PASSWORD = 'ride2geda-demo';
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAEhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
@@ -84,7 +84,7 @@ for (const [role, name] of [
 ] as const) {
   const [admin] = await db.orm
     .insert(admins)
-    .values({ name, email: `${role.replace('_', '')}@interride.test`, passwordHash, role })
+    .values({ name, email: `${role.replace('_', '')}@ride2geda.test`, passwordHash, role })
     .returning();
   staff[role] = { admin: admin!, ip: null };
 }
@@ -97,7 +97,7 @@ async function user(legalName: string): Promise<UserRow> {
       legalName,
       phone: `+234${nextPhone++}`,
       phoneVerifiedAt: new Date(),
-      email: `${legalName.split(' ')[0]!.toLowerCase()}@interride.test`,
+      email: `${legalName.split(' ')[0]!.toLowerCase()}@ride2geda.test`,
       passwordHash,
       termsVersion: config.TERMS_VERSION,
       emergencyContact: { name: 'Family Contact', phone: '+2348039999999', relationship: 'Sibling' },
@@ -263,6 +263,15 @@ const PLACES: Record<string, string> = {
   kaduna: 'Television Garage',
   lagos: 'Ojota',
   ibadan: 'Challenge',
+  gboko: 'Gboko Main Park',
+  otukpo: 'Otukpo Main Park',
+  kubwa: 'NYSC Junction',
+  nyanya: 'Under Bridge',
+  lugbe: 'Federal Housing Gate',
+  gwarinpa: 'Charly Boy Junction',
+  suleja: 'IBB Market',
+  mararaba: 'Orange Market',
+  wuse: 'Berger Junction',
 };
 type Driver = typeof musa;
 
@@ -363,6 +372,21 @@ for (let day = 1; day <= 14; day++) {
 const upcoming = await db.orm.select().from(tripTable).where(eq(tripTable.status, 'published')).orderBy(tripTable.departureAt);
 const [ibadan, first, second, third] = upcoming;
 
+// Daily rides around Abuja, and the other Benue towns.
+const blessing = await driver('Blessing Danladi', ['Toyota', 'Corolla', 2013, 'Grey', 'ABC987KL', 4]);
+const sunday = await driver('Sunday Ogbu', ['Honda', 'Pilot', 2012, 'Black', 'OTK654MN', 6]);
+for (let day = 1; day <= 14; day++) {
+  const date = lagosDate(new Date(Date.now() + day * DAY));
+  await publish(blessing, 'kubwa', 'wuse', lagosTime(date, '06:45'), 1, 3, 1_500);
+  await publish(blessing, 'wuse', 'gwarinpa', lagosTime(date, '12:30'), 1, 3, 1_000);
+  await publish(blessing, 'wuse', 'kubwa', lagosTime(date, '17:30'), 1, 3, 1_500);
+  const [from, to, naira] = ([['kubwa', 'gboko', 14_000], ['gboko', 'abuja', 14_000], ['abuja', 'otukpo', 11_000], ['otukpo', 'nyanya', 11_000]] as const)[day % 4]!;
+  await publish(sunday, from, to, lagosTime(date, '08:00'), 6, 5, naira);
+}
+for (const [from, to, time] of [['suleja', 'wuse', '06:30'], ['nyanya', 'wuse', '08:30'], ['mararaba', 'lugbe', '16:00']] as const) {
+  await publish(sunday, from, to, lagosTime(lagosDate(new Date(Date.now() + 15 * DAY)), time), 1, 4, 2_000);
+}
+
 // Negotiations in each state.
 await negotiations.open(amaka, { tripId: first!.id, seats: 1, amountPerSeatKobo: 9_800_00 });
 const countered = await negotiations.open(tunde, { tripId: second!.id, seats: 1, amountPerSeatKobo: 10_000_00 });
@@ -437,7 +461,7 @@ await jobs.runAll();
 await app.close();
 
 console.log(`Demo data is ready. Every password is "${PASSWORD}".
-Admins:     superadmin@interride.test, verifier@…, support@…, finance@…
-Passengers: amaka@interride.test (08030000001), tunde@…, ngozi@…
+Admins:     superadmin@ride2geda.test, verifier@…, support@…, finance@…
+Passengers: amaka@ride2geda.test (08030000001), tunde@…, ngozi@…
             chidi@…, halima@…, emeka@…, bola@… (identity checks with each outcome)
-Drivers:    musa@interride.test, grace@…, ibrahim@…; peter@… waits for approval`);
+Drivers:    musa@ride2geda.test, grace@…, ibrahim@…, blessing@… (daily rides around Abuja); peter@… waits for approval`);

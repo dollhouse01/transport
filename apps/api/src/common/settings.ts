@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import type { FeeRule, Kobo, Settings } from '../../contract/interride-api.js';
+import type { FeeRule, Kobo, Settings, TripRules } from '../../contract/interride-api.js';
 import { Db, type Queries } from '../db/db.js';
 import { settings } from '../db/schema.js';
+import { scopeOf } from './cities.js';
 import { shape } from './validation.js';
 
 /**
- * The fee, payment window and minimum offer come from the InterRide prototype. The offer expiry,
- * cancellation, no-show, completion, wallet and approval values are placeholders until the business decides them.
+ * The fee, payment window and minimum offer come from the Ride2Geda prototype. The offer expiry,
+ * cancellation, no-show, completion, wallet, approval and all `local` values are placeholders until the business decides them.
  */
 export const DEFAULT_SETTINGS: Settings = {
   feeType: 'fixed',
@@ -23,6 +24,16 @@ export const DEFAULT_SETTINGS: Settings = {
   cancelFeeRefundable: false,
   noShowGraceMinutes: 30,
   completionTimeoutHours: 24,
+  localFeeType: 'fixed',
+  localFeeFixedKobo: 100_00,
+  localFeePercent: 5,
+  localMinOfferPercent: 50,
+  localOfferExpiryMinutes: 30,
+  localPaymentWindowMinutes: 10,
+  localCancelFullRefundHoursBefore: 1,
+  localCancelLateRefundPercent: 50,
+  localCancelFeeRefundable: false,
+  localNoShowGraceMinutes: 10,
   customerKycRequired: false,
   livenessRequired: false,
   autoNinCheck: true,
@@ -51,6 +62,16 @@ export const settingsPatch = shape<Partial<Settings>>()(
       cancelFeeRefundable: z.boolean(),
       noShowGraceMinutes: z.number().int().min(0).max(24 * 60),
       completionTimeoutHours: z.number().int().min(1).max(24 * 14),
+      localFeeType: z.enum(['fixed', 'percent']),
+      localFeeFixedKobo: z.number().int().min(0).max(100_000_00),
+      localFeePercent: percent,
+      localMinOfferPercent: percent,
+      localOfferExpiryMinutes: z.number().int().min(5).max(7 * 24 * 60),
+      localPaymentWindowMinutes: z.number().int().min(5).max(24 * 60),
+      localCancelFullRefundHoursBefore: z.number().int().min(0).max(24 * 30),
+      localCancelLateRefundPercent: percent,
+      localCancelFeeRefundable: z.boolean(),
+      localNoShowGraceMinutes: z.number().int().min(0).max(24 * 60),
       customerKycRequired: z.boolean(),
       livenessRequired: z.boolean(),
       autoNinCheck: z.boolean(),
@@ -72,7 +93,37 @@ export class SettingsService {
   }
 }
 
-export const feeRule = (s: Settings): FeeRule =>
+/** The rules for one trip. A short ride in and around a city has its own. Read every rule about a trip through this. */
+export const rulesFor = (s: Settings, trip: Parameters<typeof scopeOf>[0]): Settings => (scopeOf(trip) === 'local' ? localRules(s) : s);
+
+export const localRules = (s: Settings): Settings => ({
+  ...s,
+  feeType: s.localFeeType,
+  feeFixedKobo: s.localFeeFixedKobo,
+  feePercent: s.localFeePercent,
+  minOfferPercent: s.localMinOfferPercent,
+  offerExpiryMinutes: s.localOfferExpiryMinutes,
+  paymentWindowMinutes: s.localPaymentWindowMinutes,
+  cancelFullRefundHoursBefore: s.localCancelFullRefundHoursBefore,
+  cancelLateRefundPercent: s.localCancelLateRefundPercent,
+  cancelFeeRefundable: s.localCancelFeeRefundable,
+  noShowGraceMinutes: s.localNoShowGraceMinutes,
+});
+
+export const publicRules = (s: Settings): TripRules => ({
+  fee: feeRule(s),
+  minOfferPercent: s.minOfferPercent,
+  offerExpiryMinutes: s.offerExpiryMinutes,
+  paymentWindowMinutes: s.paymentWindowMinutes,
+  noShowGraceMinutes: s.noShowGraceMinutes,
+  cancellation: {
+    fullRefundHoursBefore: s.cancelFullRefundHoursBefore,
+    lateRefundPercent: s.cancelLateRefundPercent,
+    feeRefundable: s.cancelFeeRefundable,
+  },
+});
+
+const feeRule = (s: Settings): FeeRule =>
   s.feeType === 'fixed' ? { type: 'fixed', amountKobo: s.feeFixedKobo } : { type: 'percent', percent: s.feePercent };
 
 /** Percentages of money are rounded to whole naira. */

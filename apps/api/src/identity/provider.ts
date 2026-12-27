@@ -22,7 +22,7 @@ export interface IdentityResult {
 }
 
 /**
- * Whoever checks identities for InterRide. To connect a real one: extend this class, name it in
+ * Whoever checks identities for Ride2Geda. To connect a real one: extend this class, name it in
  * IDENTITY_PROVIDER (config.ts) and in `identityProvider` (app.module.ts). An error thrown from
  * `check` is recorded as `unavailable`.
  */

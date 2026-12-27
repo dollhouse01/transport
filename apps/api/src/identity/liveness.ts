@@ -147,7 +147,7 @@ export class LivenessService {
       .from(livenessChecks)
       .where(and(eq(livenessChecks.userId, userId), eq(livenessChecks.selfieFileId, selfieFileId), gt(livenessChecks.createdAt, ago(SELFIE_VALID))));
     if (!row && (await this.settings.get()).livenessRequired) {
-      throw conflict('LIVENESS_REQUIRED', 'Please take your selfie with the face check in the InterRide app');
+      throw conflict('LIVENESS_REQUIRED', 'Please take your selfie with the face check in the Ride2Geda app');
     }
     return row ?? null;
   }

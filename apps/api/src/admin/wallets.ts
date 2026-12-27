@@ -168,7 +168,7 @@ export class ApprovalsService {
     const { bucket, amountKobo, note, expiresOn } = change;
     if (amountKobo > 0) {
       await this.wallets.add(tx, wallet, { type: bucket === 'credit' ? 'goodwill_credit' : 'adjustment', bucket, amountKobo, note, expiresOn });
-      await this.wallets.tell(tx, wallet.userId, bucket === 'credit' ? 'You have InterRide credit' : 'Money added', `${naira(amountKobo)}: ${note}`);
+      await this.wallets.tell(tx, wallet.userId, bucket === 'credit' ? 'You have Ride2Geda credit' : 'Money added', `${naira(amountKobo)}: ${note}`);
     } else {
       await this.wallets.take(tx, wallet, { type: 'adjustment', bucket, amountKobo: -amountKobo, note });
       await this.wallets.tell(tx, wallet.userId, 'Your wallet changed', `${naira(-amountKobo)} was taken out: ${note}`);

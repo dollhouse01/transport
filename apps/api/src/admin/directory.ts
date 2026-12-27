@@ -418,6 +418,6 @@ export class DirectoryController {
   async export(@CurrentAdmin() actor: Actor, @Param('list', exportList) list: ExportList, @Query(valid(exportQuery)) query: ExportQuery, @Res() res: Response) {
     const csv = await this.directory.export(actor, list, query);
     // The mark at the start makes Excel read ₦ and accents correctly.
-    res.attachment(`interride-${list}.csv`).type('text/csv; charset=utf-8').send(`\uFEFF${csv}`);
+    res.attachment(`ride2geda-${list}.csv`).type('text/csv; charset=utf-8').send(`\uFEFF${csv}`);
   }
 }

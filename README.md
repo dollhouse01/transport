@@ -1,6 +1,6 @@
-# InterRide
+# Ride2Geda
 
-Interstate private-car seat sharing in Nigeria, with negotiated fares.
+Private-car seat sharing in Nigeria, with negotiated fares: trips between states, and daily rides in and around Abuja.
 
 - `apps/api`: the backend (NestJS and PostgreSQL), described below.
 - `apps/admin`: the admin web console.
@@ -40,7 +40,7 @@ waiting for approval and a chargeback. It prints the sign-ins when it is done. T
   what each side can do, for the endpoints and for the buttons in the apps.
 - **Payments** confirm only after asking the gateway, whatever a webhook or browser says. The ledger records money that
   really moved, and `/admin/reconciliation` compares it with the records.
-- **Wallets.** `wallet_entries` is the record, and the totals on `wallets` are kept in step with it. Credit is InterRide's
+- **Wallets.** `wallet_entries` is the record, and the totals on `wallets` are kept in step with it. Credit is Ride2Geda's
   gift and expires; balance is the customer's own money. Change either only through `WalletsService`. Reconciliation
   compares the two.
 - **Two people** are needed for a wallet change and for a refund above the limit in the settings (`approvals`).
@@ -51,6 +51,9 @@ waiting for approval and a chargeback. It prints the sign-ins when it is done. T
   view is logged), and deleted after 30 days. The selfie stays with the verification.
 - **`jobs.ts`** ends unpaid holds and old offers, sends refunds, and closes journeys nobody closed. It works from the
   database, so nothing is lost in a restart.
+- **Places.** `common/cities.ts` lists cities and the areas around the big ones (`AREAS`). To open short rides around
+  another city, add its areas there. Short rides have their own rules, the `local…` settings, so read a rule about a
+  trip through `rulesFor`.
 - **Rules** such as the fee, payment window and refund percentages are settings an admin can change. Defaults are in
   `common/settings.ts`.
 

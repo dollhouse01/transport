@@ -14,7 +14,7 @@ import { randomDigits, readableCode } from '../common/crypto.js';
 import { conflict } from '../common/errors.js';
 import { naira, Notifier } from '../common/notify.js';
 import { route } from '../common/cities.js';
-import { feeFor, SettingsService } from '../common/settings.js';
+import { feeFor, rulesFor, SettingsService } from '../common/settings.js';
 import { earliest, inFuture, MINUTE } from '../common/time.js';
 import type { TripRow, Tx } from '../db/db.js';
 import {
@@ -119,13 +119,13 @@ export class Lifecycle {
     );
     if (open) throw conflict('INVALID_STATE', 'There is already an unpaid booking for this passenger on this trip');
     await this.takeSeats(tx, trip, input.seats);
-    const rules = await this.settings.get(tx);
+    const rules = rulesFor(await this.settings.get(tx), trip);
     const fareTotalKobo = input.farePerSeatKobo * input.seats;
     const feeKobo = feeFor(rules, fareTotalKobo);
     const [booking] = await tx
       .insert(bookings)
       .values({
-        reference: `IR-${readableCode(8)}`,
+        reference: `R2G-${readableCode(8)}`,
         tripId: trip.id,
         driverId: trip.driverId,
         passengerId: input.passengerId,

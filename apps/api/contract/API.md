@@ -1,4 +1,4 @@
-# InterRide API, v1.1
+# Ride2Geda API, v1.1
 
 Types for every request and reply are in [`interride-api.ts`](interride-api.ts). Copy that file into your client; it has no imports and no runtime code.
 
@@ -19,6 +19,10 @@ Types for every request and reply are in [`interride-api.ts`](interride-api.ts).
 | `GET /trips/search` | `TripSearchQuery` | `Page<Trip>` |
 | `GET /trips/:id` | | `Trip` (a draft or cancelled trip only for its driver and passengers) |
 | `GET /users/:id/reviews` | `PageQuery` | `Page<Review>` |
+
+`PublicConfig.cities` has cities and areas. An area such as Kubwa has `metro: "abuja"`, so you can group them; Suleja and Mararaba have it too, although they are in other states. A trip between two places around the same big city has `scope: "local"`; every other trip is `"intercity"` and must cross a state line. Local trips use the rules in `PublicConfig.local` (fee, lowest offer, times and cancellation), intercity trips the ones at the top level. Choose by `Trip.scope` when you show a total or a refund rule before a booking.
+
+Search takes any two places. A big city also finds trips from or to its areas, so Abuja to Makurdi finds a trip that starts in Kubwa. On an intercity search an area also finds trips that only name its city.
 
 ## Sign-in
 
@@ -173,7 +177,7 @@ The journey is completed when the driver has completed the trip and the passenge
 | `GET /payments/:reference` | | `Payment`; asks the gateway when still pending |
 | `POST /payments/webhook` | from the gateway | |
 
-After checkout the browser goes to `PAYMENT_RETURN_URL?reference=…` (default `interride://payment`), or with `client: "web"` to `WEB_PAYMENT_RETURN_URL?reference=…` (default `http://localhost:3000/payment`). Then poll `GET /payments/:reference`, or wait for `booking.updated`. Without Paystack keys, development uses the `sandbox` gateway: the same flow with a local page that has Pay and Fail buttons.
+After checkout the browser goes to `PAYMENT_RETURN_URL?reference=…` (default `ride2geda://payment`), or with `client: "web"` to `WEB_PAYMENT_RETURN_URL?reference=…` (default `http://localhost:3000/payment`). Then poll `GET /payments/:reference`, or wait for `booking.updated`. Without Paystack keys, development uses the `sandbox` gateway: the same flow with a local page that has Pay and Fail buttons.
 
 ## Realtime
 

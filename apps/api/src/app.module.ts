@@ -29,7 +29,7 @@ import { CITIES } from './common/cities.js';
 import { ErrorFilter } from './common/errors.js';
 import { Notifier, Sms } from './common/notify.js';
 import { RateLimitGuard } from './common/rate-limit.js';
-import { feeRule, SettingsService } from './common/settings.js';
+import { localRules, publicRules, SettingsService } from './common/settings.js';
 import { config } from './config.js';
 import { LivenessController, LivenessService } from './identity/liveness.js';
 import { LivenessProvider, NoLivenessProvider, TestLivenessProvider } from './identity/liveness.provider.js';
@@ -70,17 +70,9 @@ class PublicController {
     const s = await this.settings.get();
     return {
       currency: 'NGN',
-      fee: feeRule(s),
+      ...publicRules(s),
+      local: publicRules(localRules(s)),
       maxCounterOffers: s.maxCounterOffers,
-      minOfferPercent: s.minOfferPercent,
-      offerExpiryMinutes: s.offerExpiryMinutes,
-      paymentWindowMinutes: s.paymentWindowMinutes,
-      noShowGraceMinutes: s.noShowGraceMinutes,
-      cancellation: {
-        fullRefundHoursBefore: s.cancelFullRefundHoursBefore,
-        lateRefundPercent: s.cancelLateRefundPercent,
-        feeRefundable: s.cancelFeeRefundable,
-      },
       termsVersion: config.TERMS_VERSION,
       customerKycRequired: s.customerKycRequired,
       livenessRequired: s.livenessRequired,

@@ -3,8 +3,8 @@ import type { Place, PublicDriver, PublicUser, Trip } from '../../contract/inter
 import type { Queries, TripRow } from '../db/db.js';
 import { driverProfiles, trips, users, vehicles } from '../db/schema.js';
 
-import { city } from './cities.js';
-import { minOfferFor, type SettingsService } from './settings.js';
+import { city, scopeOf } from './cities.js';
+import { minOfferFor, rulesFor, type SettingsService } from './settings.js';
 import { iso, isoOrNull } from './time.js';
 
 type User = typeof users.$inferSelect;
@@ -39,6 +39,7 @@ export const loadUsers = (q: Queries, ids: string[]) =>
 export const tripCore = (t: TripRow, minOfferKobo: number) => ({
   id: t.id,
   status: t.status,
+  scope: scopeOf(t),
   origin: city(t.originCityId),
   destination: city(t.destinationCityId),
   pickup: t.pickup as Place,
@@ -91,7 +92,7 @@ export async function tripViews(q: Queries, settings: SettingsService, rows: Tri
       licenceVerified: approved,
     };
     return {
-      ...tripCore(t, minOfferFor(rules, t.farePerSeatKobo)),
+      ...tripCore(t, minOfferFor(rulesFor(rules, t), t.farePerSeatKobo)),
       driver,
       vehicle: { make: car.make, model: car.model, year: car.year, colour: car.colour, verified: car.status === 'approved' },
     };

@@ -14,7 +14,7 @@ import type { UserRow } from '../common/auth.js';
 import { route } from '../common/cities.js';
 import { ApiException, conflict, isDuplicate, notFound, wrongState } from '../common/errors.js';
 import { naira, Notifier } from '../common/notify.js';
-import { minOfferFor, SettingsService } from '../common/settings.js';
+import { minOfferFor, rulesFor, SettingsService } from '../common/settings.js';
 import { earliest, inFuture, iso, isoOrNull, MINUTE } from '../common/time.js';
 import { limitOf, type Paging } from '../common/validation.js';
 import { byKey, displayName, fetchIn, loadUsers, publicUser, tripViews } from '../common/views.js';
@@ -168,7 +168,7 @@ export class NegotiationsService {
       if (seats > trip.seatsTotal - trip.seatsTaken) {
         throw conflict('SEATS_UNAVAILABLE', 'There are not enough seats left on this trip');
       }
-      const rules = await this.settings.get(tx);
+      const rules = rulesFor(await this.settings.get(tx), trip);
       const min = minOfferFor(rules, trip.farePerSeatKobo);
       if (amountPerSeatKobo < min || amountPerSeatKobo > trip.farePerSeatKobo) throw outOfRange(min, trip.farePerSeatKobo);
       const earlier = await tx.$count(
@@ -214,7 +214,7 @@ export class NegotiationsService {
       if (amountPerSeatKobo < range.minKobo || amountPerSeatKobo > range.maxKobo) throw outOfRange(range.minKobo, range.maxKobo);
       const round = n.countersUsed + 1;
       await tx.insert(offers).values({ negotiationId: id, round, by: role, amountPerSeatKobo });
-      const rules = await this.settings.get(tx);
+      const rules = rulesFor(await this.settings.get(tx), trip);
       const updated = await this.save(tx, n, {
         status: 'counteroffered',
         turn: other(role),

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, ilike, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, sql } from 'drizzle-orm';
 import type {
   CreateTripRequest,
   LocationInput,
@@ -15,7 +15,7 @@ import type {
 import { requireApprovedDriver } from '../accounts/drivers.service.js';
 import { Lifecycle, UNPAID } from '../bookings/lifecycle.js';
 import type { UserRow } from '../common/auth.js';
-import { knownCity, route } from '../common/cities.js';
+import { knownCity, placesMatching, route, scopeOf } from '../common/cities.js';
 import { ApiException, conflict, forbidden, invalid, notFound, wrongState } from '../common/errors.js';
 import { Sms } from '../common/notify.js';
 import { SettingsService } from '../common/settings.js';
@@ -46,11 +46,12 @@ export class TripsService {
     knownCity(query.from, 'from');
     knownCity(query.to, 'to');
     const { start, end } = lagosRange(query.date, query.date);
+    const scope = scopeOf({ originCityId: query.from, destinationCityId: query.to });
     const q = this.db.orm;
     const rating = sql`${users.ratingSum}::float / nullif(${users.ratingCount}, 0)`;
     const where = and(
-      eq(trips.originCityId, query.from),
-      eq(trips.destinationCityId, query.to),
+      inArray(trips.originCityId, placesMatching(query.from, scope)),
+      inArray(trips.destinationCityId, placesMatching(query.to, scope)),
       eq(trips.status, 'published'),
       gte(trips.departureAt, start),
       lt(trips.departureAt, end),
@@ -289,7 +290,7 @@ export class TripsService {
       if (contact) {
         const where = input.lat !== undefined && input.lng !== undefined ? ` Location: https://maps.google.com/?q=${input.lat},${input.lng}` : '';
         tx.afterCommit(() =>
-          this.sms.send(contact.phone, `${user.legalName} pressed SOS on an InterRide trip, ${route(trip)}.${where} Please call them.`),
+          this.sms.send(contact.phone, `${user.legalName} pressed SOS on a Ride2Geda trip, ${route(trip)}.${where} Please call them.`),
         );
       }
       return ticketView(ticket);
@@ -307,7 +308,10 @@ export class TripsService {
   private checkRoute(t: Pick<CreateTripRequest, 'originCityId' | 'destinationCityId' | 'departureAt' | 'estimatedArrivalAt' | 'stops'>) {
     const origin = knownCity(t.originCityId, 'originCityId');
     const destination = knownCity(t.destinationCityId, 'destinationCityId');
-    if (origin.state === destination.state) throw invalid('destinationCityId', 'InterRide is for trips between states');
+    if (origin.id === destination.id) throw invalid('destinationCityId', 'Choose two different places');
+    if (origin.state === destination.state && scopeOf(t) === 'intercity') {
+      throw invalid('destinationCityId', 'Trips inside one state are only open around Abuja for now');
+    }
     t.stops?.forEach((s, i) => knownCity(s.cityId, `stops.${i}.cityId`));
     const [departure, arrival] = [new Date(t.departureAt), new Date(t.estimatedArrivalAt)];
     if (departure <= inFuture(0)) throw invalid('departureAt', 'Departure must be in the future');

@@ -21,7 +21,7 @@ import { type Actor, CurrentAdmin, ForAdmin } from '../common/auth.js';
 import { route } from '../common/cities.js';
 import { invalid, notFound, wrongState } from '../common/errors.js';
 import { naira, Notifier } from '../common/notify.js';
-import { minOfferFor, SettingsService } from '../common/settings.js';
+import { minOfferFor, rulesFor, SettingsService } from '../common/settings.js';
 import { DAY, iso, isoOrNull, lagosTime } from '../common/time.js';
 import { isoDate, limitOf, reasonBody, shape, text, uuid, uuidParam, valid } from '../common/validation.js';
 import { byKey, fetchIn, loadUsers, tripCore } from '../common/views.js';
@@ -78,7 +78,7 @@ export class OperationsService {
     return rows.map((t) => {
       const { id, make, model, year, colour, plateNumber, status } = cars.get(t.vehicleId)!;
       return {
-        ...tripCore(t, minOfferFor(rules, t.farePerSeatKobo)),
+        ...tripCore(t, minOfferFor(rulesFor(rules, t), t.farePerSeatKobo)),
         driver: person(people.get(t.driverId)!),
         vehicle: { id, make, model, year, colour, plateNumber, status },
       };
@@ -122,7 +122,7 @@ export class OperationsService {
     await this.db.withTrip(id, async (tx, trip) => {
       if (!['draft', 'published', 'full'].includes(trip.status)) throw wrongState('This trip can no longer be cancelled');
       await this.lifecycle.cancelTrip(tx, trip, 'admin', reason);
-      await this.notifier.notify(tx, trip.driverId, 'trip_cancelled', 'InterRide cancelled your trip', `${route(trip)}: ${reason}`, { tripId: id });
+      await this.notifier.notify(tx, trip.driverId, 'trip_cancelled', 'Ride2Geda cancelled your trip', `${route(trip)}: ${reason}`, { tripId: id });
       await audit(tx, actor, 'trip.cancel', { type: 'trip', id }, { reason });
     });
     return this.trip(id);

@@ -97,7 +97,7 @@ export class PaymentsController {
 }
 
 const page = (body: string, head = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>InterRide test checkout</title>${head}
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Ride2Geda test checkout</title>${head}
 <style>body{font:16px system-ui;max-width:24rem;margin:3rem auto;padding:0 1rem;color:#13231c}
 button,a.button{display:block;width:100%;box-sizing:border-box;padding:.9rem;margin:.6rem 0;border-radius:.6rem;border:1px solid #0b6b4b;font:inherit;text-align:center;text-decoration:none;color:#0b6b4b;background:#fff}
 button.pay{background:#0b6b4b;color:#fff}</style></head><body>${body}</body></html>`;
@@ -140,6 +140,6 @@ export class SandboxController {
     const url = charge.returnUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
     res
       .type('html')
-      .send(page(`<h1>${paid ? 'Paid' : 'Payment failed'}</h1><a class="button" href="${url}">Return to InterRide</a>`, `<meta http-equiv="refresh" content="1;url=${url}">`));
+      .send(page(`<h1>${paid ? 'Paid' : 'Payment failed'}</h1><a class="button" href="${url}">Return to Ride2Geda</a>`, `<meta http-equiv="refresh" content="1;url=${url}">`));
   }
 }

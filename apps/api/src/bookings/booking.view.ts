@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Booking, CancellationPreview, Party, Settings, SettlementStatus } from '../../contract/interride-api.js';
 import type { UserRow } from '../common/auth.js';
 import { naira } from '../common/notify.js';
-import { percentOf, type SettingsService } from '../common/settings.js';
+import { percentOf, rulesFor, type SettingsService } from '../common/settings.js';
 import { DAY, HOUR, iso, isoOrNull, MINUTE } from '../common/time.js';
 import { byKey, fetchIn, loadUsers, publicUser, tripViews } from '../common/views.js';
 import type { Queries, TripRow } from '../db/db.js';
@@ -17,9 +17,10 @@ export function bookingActions(
   b: BookingRow,
   trip: TripRow,
   role: Party,
-  rules: Settings,
+  settings: Settings,
   known: { reviewed: boolean; settlement: SettlementStatus | undefined },
 ): Booking['can'] {
+  const rules = rulesFor(settings, trip);
   const now = Date.now();
   const departed = trip.departureAt.getTime() <= now;
   const notStarted = trip.status === 'published' || trip.status === 'full';
@@ -128,12 +129,14 @@ export async function bookingViews(
 export function cancellationTerms(
   b: BookingRow,
   trip: TripRow,
-  rules: Settings,
+  settings: Settings,
   refundable: { fareKobo: number; feeKobo: number },
 ): CancellationPreview & { refund: { fareKobo: number; feeKobo: number } } {
   if (UNPAID.includes(b.status)) {
     return { refundKobo: 0, keptKobo: 0, explanation: 'You have not paid, so nothing is charged.', refund: { fareKobo: 0, feeKobo: 0 } };
   }
+  const rules = rulesFor(settings, trip);
+  const hours = rules.cancelFullRefundHoursBefore === 1 ? '1 hour' : `${rules.cancelFullRefundHoursBefore} hours`;
   const early = trip.departureAt.getTime() - Date.now() >= rules.cancelFullRefundHoursBefore * HOUR;
   const percent = early ? 100 : rules.cancelLateRefundPercent;
   const refund = {
@@ -142,9 +145,7 @@ export function cancellationTerms(
   };
   const refundKobo = refund.fareKobo + refund.feeKobo;
   const keptKobo = refundable.fareKobo + refundable.feeKobo - refundKobo;
-  const timing = early
-    ? `at least ${rules.cancelFullRefundHoursBefore} hours`
-    : `less than ${rules.cancelFullRefundHoursBefore} hours`;
+  const timing = `${early ? 'at least' : 'less than'} ${hours}`;
   const fee = rules.cancelFeeRefundable || !refundable.feeKobo ? '' : ` The ${naira(refundable.feeKobo)} booking fee is not refunded.`;
   return { refundKobo, keptKobo, explanation: `Cancelling ${timing} before departure returns ${percent}% of the fare.${fee}`, refund };
 }

@@ -32,4 +32,4 @@ export function checkTotp(secret: string, code: string, lastStep: number | null)
 }
 
 export const otpauthUrl = (secret: string, account: string) =>
-  `otpauth://totp/${encodeURIComponent(`InterRide:${account}`)}?secret=${secret}&issuer=InterRide`;
+  `otpauth://totp/${encodeURIComponent(`Ride2Geda:${account}`)}?secret=${secret}&issuer=Ride2Geda`;

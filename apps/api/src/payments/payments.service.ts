@@ -57,7 +57,7 @@ export class PaymentsService {
       }
       await this.wallets.setBookingPart(tx, booking, useWallet ? await this.wallets.payable(tx, booking) : 0);
       const amountKobo = booking.totalKobo - booking.walletBalanceKobo - booking.walletCreditKobo;
-      const reference = `ir-${readableCode(20).toLowerCase()}`;
+      const reference = `r2g-${readableCode(20).toLowerCase()}`;
       if (amountKobo === 0) {
         const [paid] = await tx
           .insert(payments)

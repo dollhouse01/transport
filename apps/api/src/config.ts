@@ -23,7 +23,7 @@ const envSchema = z.object({
   /** This API's own public address; the sandbox checkout page lives there. */
   PUBLIC_URL: z.string().default('http://localhost:4000'),
   PAYMENT_GATEWAY: z.enum(['sandbox', 'paystack']).default('sandbox'),
-  PAYMENT_RETURN_URL: z.string().default('interride://payment'),
+  PAYMENT_RETURN_URL: z.string().default('ride2geda://payment'),
   /** The same for a checkout started on the website. */
   WEB_PAYMENT_RETURN_URL: z.string().default('http://localhost:3000/payment'),
   PAYSTACK_SECRET_KEY: z.string().optional(),
@@ -31,7 +31,7 @@ const envSchema = z.object({
   PAYSTACK_WEBHOOK_SECRETS: z.string().optional(),
   PAYSTACK_BASE_URL: z.string().default('https://api.paystack.co'),
   /** Paystack needs an email. Passengers without one get <id>@<this domain>. */
-  PAYMENT_EMAIL_DOMAIN: z.string().default('passengers.interride.invalid'),
+  PAYMENT_EMAIL_DOMAIN: z.string().default('passengers.ride2geda.invalid'),
   /** `console` prints text messages. No real provider is connected yet. */
   SMS_PROVIDER: z.enum(['console']).default('console'),
   /** Lets the console SMS provider run in production mode, for a private pilot only. */

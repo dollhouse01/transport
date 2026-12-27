@@ -1,4 +1,4 @@
-import type { City } from '../../contract/interride-api.js';
+import type { City, TripScope } from '../../contract/interride-api.js';
 import { invalid } from './errors.js';
 
 /** Name, latitude and longitude, near enough to put a pin on a map. */
@@ -17,7 +17,16 @@ const CITIES_BY_STATE: Record<string, [name: string, lat: number, lng: number][]
   Edo: [['Benin City', 6.34, 5.62], ['Auchi', 7.07, 6.27], ['Ekpoma', 6.74, 6.14]],
   Ekiti: [['Ado-Ekiti', 7.62, 5.22], ['Ikere-Ekiti', 7.5, 5.23]],
   Enugu: [['Enugu', 6.46, 7.55], ['Nsukka', 6.86, 7.4]],
-  FCT: [['Abuja', 9.06, 7.49], ['Gwagwalada', 8.94, 7.08]],
+  FCT: [
+    ['Abuja', 9.06, 7.49],
+    ['Gwagwalada', 8.94, 7.08],
+    ['Gwarinpa', 9.11, 7.4],
+    ['Karu', 9.02, 7.56],
+    ['Kubwa', 9.15, 7.32],
+    ['Lugbe', 8.98, 7.37],
+    ['Nyanya', 9.03, 7.58],
+    ['Wuse', 9.07, 7.47],
+  ],
   Gombe: [['Gombe', 10.29, 11.17]],
   Imo: [['Owerri', 5.48, 7.03], ['Orlu', 5.8, 7.04], ['Okigwe', 5.83, 7.35]],
   Jigawa: [['Dutse', 11.76, 9.34], ['Hadejia', 12.45, 10.04]],
@@ -28,7 +37,7 @@ const CITIES_BY_STATE: Record<string, [name: string, lat: number, lng: number][]
   Kogi: [['Lokoja', 7.8, 6.74], ['Okene', 7.55, 6.24], ['Idah', 7.11, 6.73]],
   Kwara: [['Ilorin', 8.5, 4.55], ['Offa', 8.15, 4.72]],
   Lagos: [['Lagos', 6.52, 3.38], ['Ikorodu', 6.62, 3.51], ['Epe', 6.58, 3.98], ['Badagry', 6.42, 2.88]],
-  Nasarawa: [['Lafia', 8.49, 8.52], ['Keffi', 8.85, 7.87], ['Akwanga', 8.91, 8.41]],
+  Nasarawa: [['Lafia', 8.49, 8.52], ['Keffi', 8.85, 7.87], ['Mararaba', 9.03, 7.6], ['Akwanga', 8.91, 8.41]],
   Niger: [['Minna', 9.61, 6.56], ['Bida', 9.08, 6.01], ['Suleja', 9.18, 7.18], ['Kontagora', 10.4, 5.47]],
   Ogun: [['Abeokuta', 7.15, 3.35], ['Ijebu Ode', 6.82, 3.92], ['Sagamu', 6.84, 3.65], ['Ota', 6.69, 3.23]],
   Ondo: [['Akure', 7.25, 5.19], ['Ondo', 7.1, 4.84], ['Owo', 7.2, 5.59]],
@@ -42,24 +51,46 @@ const CITIES_BY_STATE: Record<string, [name: string, lat: number, lng: number][]
   Zamfara: [['Gusau', 12.17, 6.66]],
 };
 
+/** The areas in and around a big city, whichever state they are in. People ride between them every day. */
+const AREAS: Record<string, string[]> = {
+  abuja: ['gwagwalada', 'gwarinpa', 'karu', 'kubwa', 'lugbe', 'mararaba', 'nyanya', 'suleja', 'wuse'],
+};
+const metroOf = new Map(Object.entries(AREAS).flatMap(([metro, areas]) => areas.map((area) => [area, metro] as const)));
+
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-');
 
 export const CITIES: City[] = Object.entries(CITIES_BY_STATE)
-  .flatMap(([state, names]) => names.map(([name, lat, lng]) => ({ id: slug(name), name, state, lat, lng })))
+  .flatMap(([state, names]) => names.map(([name, lat, lng]) => ({ id: slug(name), name, state, metro: metroOf.get(slug(name)) ?? null, lat, lng })))
   .sort((a, b) => a.name.localeCompare(b.name));
 
 const byId = new Map(CITIES.map((c) => [c.id, c]));
 
 export function city(id: string): City {
   // A city taken off the list later must not break old trips.
-  return byId.get(id) ?? { id, name: id, state: '', lat: 0, lng: 0 };
+  return byId.get(id) ?? { id, name: id, state: '', metro: null, lat: 0, lng: 0 };
 }
 
 export function knownCity(id: string, field: string): City {
   const found = byId.get(id);
-  if (!found) throw invalid(field, 'Choose a city from the list');
+  if (!found) throw invalid(field, 'Choose a place from the list');
   return found;
 }
 
 export const route = (trip: { originCityId: string; destinationCityId: string }) =>
   `${city(trip.originCityId).name} to ${city(trip.destinationCityId).name}`;
+
+type Route = { originCityId: string; destinationCityId: string };
+const around = (id: string) => metroOf.get(id) ?? id;
+
+/** A short ride in and around one city, which has rules of its own. */
+export const scopeOf = (trip: Route): TripScope => (around(trip.originCityId) === around(trip.destinationCityId) ? 'local' : 'intercity');
+
+/**
+ * What a search for a place also finds. A big city stands for all its areas. On a long trip an area also finds trips
+ * that only name the city, because the passenger can agree where to meet; on a short ride the area is what matters.
+ */
+export function placesMatching(id: string, scope: TripScope): string[] {
+  const metro = metroOf.get(id);
+  if (metro) return scope === 'local' ? [id] : [id, metro];
+  return [id, ...(AREAS[id] ?? [])];
+}

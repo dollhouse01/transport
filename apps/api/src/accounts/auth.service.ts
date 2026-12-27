@@ -84,7 +84,7 @@ export class AuthService {
       }
       await tx.insert(otps).values({ phone, purpose, codeHash: keyedHash(code), expiresAt });
       if (deliver) {
-        tx.afterCommit(() => this.sms.send(phone, `Your InterRide code is ${code}. It expires in 10 minutes. Never share it.`));
+        tx.afterCommit(() => this.sms.send(phone, `Your Ride2Geda code is ${code}. It expires in 10 minutes. Never share it.`));
       }
     });
     return {
