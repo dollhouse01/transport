@@ -29,6 +29,7 @@ export const DEMO_CONFIG: C.PublicConfig = {
   paymentWindowMinutes: 15,
   noShowGraceMinutes: 30,
   customerKycRequired: false,
+  livenessRequired: false,
   walletTopUpsEnabled: true,
   cancellation: { fullRefundHoursBefore: 24, lateRefundPercent: 50, feeRefundable: false },
   termsVersion: 'demo',

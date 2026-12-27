@@ -47,6 +47,7 @@ The build writes finished HTML for the home page, the help pages and each popula
 
 ## Before real users
 
+- If the admin setting `livenessRequired` is on, identity and driver checks happen in the mobile app: the site has no camera steps, and says so.
 - Terms of Service and Privacy Policy: `/legal` says they are not published yet.
 - The sign-in tokens are in `localStorage`. An httpOnly cookie would protect them better, and needs a change in the API.
 - Adding money to the wallet, and requiring an identity check before booking, are settings in the admin console. Both start switched off.

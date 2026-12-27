@@ -7,7 +7,7 @@ import { verificationLook } from '@/lib/status';
 import { api, live, useMe } from '@/state/session';
 import { useAction } from '@/state/useAction';
 import { Button, Card, Chip, Field, Line, Loaded, Notice, Problem, Select, Tick, useTitle } from '@/ui/kit';
-import { DemoControl, FileField } from '@/ui/parts';
+import { DemoControl, FileField, UnlessLiveSelfie } from '@/ui/parts';
 
 /** A passenger's identity check. A driver's is part of their driver details. */
 export function IdentityPage() {
@@ -22,7 +22,7 @@ export function IdentityPage() {
       return (
         <Card><div className="headrow"><h2>{m.legalName}</h2><Chip {...verificationLook[k.status]} /></div>
           {k.reason ? <Notice tone="bad" title="What our team said">{k.reason}</Notice> : null}
-          {open ? <Form name={m.legalName} kyc={k} /> : <div className="lines">
+          {open ? <UnlessLiveSelfie><Form name={m.legalName} kyc={k} /></UnlessLiveSelfie> : <div className="lines">
             {k.identityNumberMasked ? <Line label={IDENTITY_TYPES.find((t) => t.value === k.identityType)?.label ?? 'ID'} value={k.identityNumberMasked} /> : null}
             {k.submittedAt ? <Line label="Sent" value={dateTimeLabel(k.submittedAt)} /> : null}</div>}
           {k.status === 'pending' ? <><p>We’re checking your details. You’ll get a notification.</p><DemoControl title="Approve my identity" hint="On the live site, InterRide’s team reviews it." run={(d) => d.demoApproveKyc()} /></> : null}</Card>
