@@ -1,0 +1,28 @@
+# Local development: the database and the API, with sandbox payments.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: interride
+      POSTGRES_PASSWORD: interride
+      POSTGRES_DB: interride
+    ports: ["5432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "interride"]
+      interval: 2s
+      retries: 20
+  api:
+    build: apps/api
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://interride:interride@db:5432/interride
+      # The development servers of the web console and the mobile app
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8099
+    ports: ["4000:4000"]
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  db:
+  uploads:
