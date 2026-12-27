@@ -31,7 +31,7 @@ const DAY = 24 * HOUR;
 export const DEMO_SETTINGS: Settings = {
   feeType: "fixed", feeFixedKobo: 50_000, feePercent: 5, maxCounterOffers: 3, minOfferPercent: 50, offerExpiryMinutes: 120,
   paymentWindowMinutes: 15, maxNegotiationsPerTrip: 3, cancelFullRefundHoursBefore: 24, cancelLateRefundPercent: 50,
-  cancelFeeRefundable: false, noShowGraceMinutes: 30, completionTimeoutHours: 24, customerKycRequired: false, autoNinCheck: false,
+  cancelFeeRefundable: false, noShowGraceMinutes: 30, completionTimeoutHours: 24, customerKycRequired: false, autoNinCheck: false, livenessRequired: false,
   walletTopUpsEnabled: false, walletLimitKobo: 5_000_000, walletLimitVerifiedKobo: 30_000_000, refundApprovalAboveKobo: 3_000_000,
 };
 

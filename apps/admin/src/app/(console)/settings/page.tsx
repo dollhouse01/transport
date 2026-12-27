@@ -45,6 +45,7 @@ export default async function SettingsPage() {
       <Section title="Identity checks">
         {box("customerKycRequired")}
         {box("autoNinCheck")}
+        {box("livenessRequired")}
         <small>The provider may charge for each check.</small>
       </Section>
       <Section title="Wallets">

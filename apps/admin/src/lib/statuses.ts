@@ -1,5 +1,5 @@
 import type {
-  Announcement, Approval, BookingStatus, ChangedRecord, ChargebackStatus, CompanyDocumentType, ExpiringDocument, IdentityCheckType, KycSubjectType, NegotiationStatus, PaymentStatus,
+  Announcement, Approval, BookingStatus, ChangedRecord, ChargebackStatus, CompanyDocumentType, ExpiringDocument, RunnableCheckType, KycSubjectType, NegotiationStatus, PaymentStatus,
   RefundStatus, RiskFlag, RiskKind, ServiceStatus, SettlementStatus, TicketCategory, TicketPriority, TicketStatus, TripStatus, VerificationStatus,
 } from "@/lib/api/interride-api";
 
@@ -23,13 +23,13 @@ export const TICKET_CATEGORIES = keys<TicketCategory>({ sos: 1, incident: 1, dis
 export const TICKET_PRIORITIES = keys<TicketPriority>({ urgent: 1, high: 1, normal: 1 });
 
 export const KYC_SUBJECTS = keys<KycSubjectType>({ customer: 1, driver: 1, company: 1 });
-export const CHECK_TYPES = keys<IdentityCheckType>({ nin: 1, driving_licence: 1, face_match: 1, cac: 1, bank_account: 1 });
+export const CHECK_TYPES = keys<RunnableCheckType>({ nin: 1, driving_licence: 1, face_match: 1, cac: 1, bank_account: 1 });
 export const SERVICE_STATUSES = keys<ServiceStatus>({ in_service: 1, maintenance: 1, retired: 1 });
 export const EXPIRING_KINDS = keys<ExpiringDocument["kind"]>({ driving_licence: 1, vehicle_insurance: 1, vehicle_roadworthiness: 1, bus_insurance: 1, bus_roadworthiness: 1, company_document: 1 });
 export const APPROVAL_STATUSES = keys<Approval["status"]>({ waiting: 1, approved: 1, declined: 1 });
 export const CHARGEBACK_STATUSES = keys<ChargebackStatus>({ needs_response: 1, submitted: 1, won: 1, lost: 1 });
 export const RISK_STATUSES = keys<RiskFlag["status"]>({ open: 1, cleared: 1, confirmed: 1 });
-export const RISK_KINDS = keys<RiskKind>({ shared_identity: 1, shared_bank_account: 1, identity_mismatch: 1, many_cancellations: 1, many_no_shows: 1, failed_payments: 1 });
+export const RISK_KINDS = keys<RiskKind>({ shared_identity: 1, shared_bank_account: 1, identity_mismatch: 1, many_cancellations: 1, many_no_shows: 1, failed_payments: 1, failed_liveness: 1 });
 export const AUDIENCES = keys<Announcement["audience"]>({ everyone: 1, customers: 1, drivers: 1 });
 export const CHANGED_RECORDS = keys<ChangedRecord>({
   user: 1, driver: 1, customer_kyc: 1, vehicle: 1, trip: 1, booking: 1, settlement: 1, company: 1, bus: 1, terminal: 1, schedule: 1, promotion: 1, admin: 1, settings: 1,

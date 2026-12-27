@@ -129,7 +129,7 @@ export function operationsApi({ admin, db, core, need, reasonNeeded, find, stamp
       ops.companies.unshift({ ...rest, id, city: cityOf(cityId), status: "pending", reason: null, directors, documents: papers, kycCaseId: caseId, drivers: [], counts: { buses: 0, drivers: 0, terminals: 0, schedules: 0 }, createdAt: stamp() });
       ops.kyc.push({
         id: caseId, subjectType: "company", subjectId: id, name: request.name, phone: request.phone, status: "pending", submittedAt: stamp(), assignedTo: null, checks: [], reason: null, dateOfBirth: null, identityType: null, identityNumberMasked: null,
-        licenceNumber: null, address: request.address, rcNumber: request.rcNumber, consentAt: null, documents: papers, sameIdentity: [], availableChecks: ["cac"], checkHistory: [],
+        licenceNumber: null, address: request.address, rcNumber: request.rcNumber, consentAt: null, documents: papers, sameIdentity: [], liveness: null, availableChecks: ["cac"], checkHistory: [],
       });
       log("company.create", "company", id, { name: request.name });
       track("created", "company", id, {}, {});

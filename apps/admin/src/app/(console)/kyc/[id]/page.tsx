@@ -3,18 +3,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { assignKyc, decideKyc, runCheck } from "@/app/actions";
 import { ConfirmAction } from "@/components/forms";
+import { LivenessSection } from "@/components/liveness";
 import { ReviewButtons } from "@/components/review";
 import { Expiry, Facts, NoAccess, PageHead, PersonLink, Section, Status, Table } from "@/components/ui";
-import type { IdentityCheck, IdentityCheckType } from "@/lib/api/interride-api";
+import type { IdentityCheck, RunnableCheckType } from "@/lib/api/interride-api";
 import { formatDate, formatDateTime, label } from "@/lib/format";
+import { readParam, type SearchParams } from "@/lib/query";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "KYC case" };
 
-const ASKS: Record<IdentityCheckType, string> = {
+const ASKS: Record<RunnableCheckType, string> = {
   nin: "Asks the NIN register whether the number belongs to this name and date of birth.",
   driving_licence: "Asks the licence register whether the number belongs to this name and is valid.",
-  face_match: "Compares the selfie with the photo on the identity document.",
+  face_match: "Compares the selfie with the photo held for the NIN, or with the one on the identity document. It runs by itself after a NIN check that passed.",
   cac: "Asks the Corporate Affairs Commission whether this RC number belongs to this company.",
   bank_account: "Asks the bank whose name is on the payout account.",
 };
@@ -22,8 +24,9 @@ const MEANING: Record<IdentityCheck["status"], string> = {
   passed: "The details agree.", mismatch: "Some details do not agree. Compare them with the papers.", not_found: "The register has no such number.",
   unavailable: "The provider gave no answer. This says nothing about the person; try again later.",
 };
+const LIVENESS_MEANING: Partial<typeof MEANING> = { passed: "The provider saw a real person doing the movements.", unavailable: "The provider gave no answer. Judge the photos yourself." };
 
-export default async function KycCasePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function KycCasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const { api, admin, can } = await requireSession();
   if (!can("verification.read")) return <NoAccess title="KYC case" />;
   const { id } = await params;
@@ -33,7 +36,9 @@ export default async function KycCasePage({ params }: { params: Promise<{ id: st
   const company = c.subjectType === "company";
   const blocked = !company && !c.consentAt;
   const main = c.checks.find((k) => k.type === (company ? "cac" : c.identityType === "nin" ? "nin" : "driving_licence"));
-  const warning = !main ? "No register check has been run on this case yet." : main.status !== "passed" ? `The last ${label(main.type)} check did not pass (${label(main.status).toLowerCase()}).` : undefined;
+  const answer = !main ? "No register check has been run on this case yet." : main.status !== "passed" ? `The last ${label(main.type)} check did not pass (${label(main.status).toLowerCase()}).` : undefined;
+  const live = company || c.liveness?.status === "passed" ? undefined : c.liveness ? "The liveness check got no answer, so compare the photos first." : "The selfie did not come from a liveness check.";
+  const warning = [answer, live].filter(Boolean).join(" ") || undefined;
   const test = c.checkHistory.some((k) => k.provider === "test");
   return (
     <>
@@ -66,10 +71,11 @@ export default async function KycCasePage({ params }: { params: Promise<{ id: st
             ]} />
             <small>Opening a paper is written to the audit log.</small>
           </Section>
+          {!company && <LivenessSection kyc={c} open={(await readParam(searchParams, "photos")) === "1"} />}
           <Section title="Answers so far">
             <Table rows={c.checkHistory} empty="No check has been run." columns={[
               { head: "Check", cell: (k) => label(k.type) },
-              { head: "Answer", cell: (k) => <span className="two"><Status value={k.status} /><small>{MEANING[k.status]}</small></span> },
+              { head: "Answer", cell: (k) => <span className="two"><Status value={k.status} /><small>{(k.type === "liveness" && LIVENESS_MEANING[k.status]) || MEANING[k.status]}</small></span> },
               { head: "Compared", cell: (k) => (k.comparisons.length ? <span className="checks">{k.comparisons.map((f) => <Status key={f.field} value={f.result} text={`${f.field}: ${label(f.result).toLowerCase()}`} />)}</span> : "–") },
               { head: "Run by", cell: (k) => <span className="two"><span>{k.runBy}</span><small>{formatDateTime(k.createdAt)}</small></span> },
               { head: "Provider", cell: (k) => <span className="two"><span>{k.provider === "test" ? "Test, not real" : k.provider}</span><small>{k.providerReference}</small></span> },

@@ -1,5 +1,5 @@
 import type {
-  AdminPerson, AdminReview, Announcement, Approval, Bus, ChangeEntry, Chargeback, CompanyDetail, IdentityCheck, IdentityCheckType, KycCaseDetail, Promotion, RecordNote, RiskFlag, Schedule,
+  AdminPerson, AdminReview, Announcement, Approval, Bus, ChangeEntry, Chargeback, CompanyDetail, IdentityCheck, KycCaseDetail, LivenessReview, Promotion, RecordNote, RiskFlag, RunnableCheckType, Schedule,
   Terminal, VerificationStatus, Wallet, WalletEntry,
 } from "../interride-api";
 import { ApiFailure } from "../contract";
@@ -30,7 +30,7 @@ export interface OperationsData {
 
 /** Credit that InterRide gives out; the rest of a wallet is the owner's own money. */
 const CREDIT_TYPES = new Set(["goodwill_credit", "promo_credit", "credit_expired", "booking_payment"]);
-export const CHECKS_FOR: Record<KycCaseDetail["subjectType"], IdentityCheckType[]> = { customer: ["nin", "face_match"], driver: ["nin", "driving_licence", "face_match", "bank_account"], company: ["cac"] };
+export const CHECKS_FOR: Record<KycCaseDetail["subjectType"], RunnableCheckType[]> = { customer: ["nin", "face_match"], driver: ["nin", "driving_licence", "face_match", "bank_account"], company: ["cac"] };
 
 export function buildOperations(base: DemoData, now = Date.now()): OperationsData {
   let seed = 7;
@@ -48,22 +48,30 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
       { field: "Name", result: status === "mismatch" ? "mismatch" : "match" }, { field: "Date of birth", result: "match" }, { field: "Phone", result: status === "mismatch" ? "partial" : "match" },
     ],
   });
+  /** Of every four selfies, one was uploaded without a liveness check, and one got no answer from the provider. */
+  const livenessOf = (id: string, n: number, taken: number): LivenessReview | null => n % 4 === 0 ? null : {
+    id: `live-${id}`, status: n % 4 === 3 ? "unavailable" : "passed", provider: "test", providerReference: n % 4 === 3 ? null : `TEST-${int(100000, 999999)}`, takenAt: iso(taken - 5 * 60_000), consentAt: iso(taken - 7 * 60_000),
+    photos: (["look_straight", "turn_left", "blink"] as const).map((step) => ({ step, fileId: taken < now - 30 * DAY ? null : `live-${id}-${step.replace("_", "-")}` })), photosDeletedOn: day(taken + 30 * DAY), failedTries: n % 3,
+  };
+  const withLiveness = (live: LivenessReview | null, history: IdentityCheck[]) => live ? [...history, { ...check(`chk-${live.id}`, "liveness", Date.parse(live.takenAt), live.status), runBy: "Automatic", comparisons: [] }] : history;
   const kyc: KycCaseDetail[] = [];
   const addCase = (c: Pick<KycCaseDetail, "subjectType" | "subjectId" | "name" | "phone" | "status" | "reason" | "submittedAt" | "documents" | "checkHistory"> & Partial<KycCaseDetail>) =>
     kyc.push({
-      dateOfBirth: null, identityType: null, identityNumberMasked: null, licenceNumber: null, address: null, rcNumber: null, consentAt: null, sameIdentity: [],
+      dateOfBirth: null, identityType: null, identityNumberMasked: null, licenceNumber: null, address: null, rcNumber: null, consentAt: null, sameIdentity: [], liveness: null,
       ...c, id: `${c.subjectType}_${c.subjectId}`, assignedTo: null, availableChecks: CHECKS_FOR[c.subjectType], checks: c.checkHistory.filter((x, i, all) => all.findIndex((y) => y.type === x.type) === i),
     });
-  for (const u of base.users) {
+  for (const [n, u] of base.users.entries()) {
     const d = u.driver;
     if (u.driverStatus === "not_submitted") continue;
     const reviewed = Date.parse(d.reviewedAt ?? d.submittedAt!);
+    const liveness = livenessOf(u.id, n, Date.parse(d.submittedAt!));
     addCase({
+      liveness,
       subjectType: "driver", subjectId: u.id, name: u.legalName, phone: u.phone, status: d.status, reason: d.reason, submittedAt: d.submittedAt!, dateOfBirth: d.dateOfBirth,
       identityType: d.identityType, identityNumberMasked: d.identityNumberMasked, licenceNumber: d.licenceNumber, consentAt: d.identityCheckConsentAt,
       documents: [{ type: "identity", fileId: d.identityFileId!, expiresOn: null }, { type: "driving_licence", fileId: d.licenceFileId!, expiresOn: d.licenceExpiresOn }, { type: "selfie", fileId: d.selfieFileId!, expiresOn: null }],
-      checkHistory: d.status === "pending" || d.status === "needs_update" ? [] : d.status === "rejected" ? [check(`chk-${u.id}-1`, "nin", reviewed, "mismatch")]
-        : [check(`chk-${u.id}-1`, "nin", reviewed), check(`chk-${u.id}-2`, "driving_licence", reviewed), check(`chk-${u.id}-3`, "face_match", reviewed)],
+      checkHistory: withLiveness(liveness, d.status === "pending" || d.status === "needs_update" ? [] : d.status === "rejected" ? [check(`chk-${u.id}-1`, "nin", reviewed, "mismatch")]
+        : [check(`chk-${u.id}-1`, "nin", reviewed), check(`chk-${u.id}-2`, "driving_licence", reviewed), check(`chk-${u.id}-3`, "face_match", reviewed)]),
     });
   }
   base.users.filter((u) => u.driverStatus === "not_submitted").slice(0, 34).forEach((u, i) => {
@@ -74,11 +82,13 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
       status, reason, dateOfBirth: day(now - int(20, 60) * 365 * DAY), identityType: "nin", identityNumberMasked: `•••••••${int(1000, 9999)}`, address: `${int(2, 80)} ${pick(["Market", "Station", "Unity"])} Road, ${pick(CITIES).name}`,
       submittedAt: iso(submitted), reviewedAt: status === "pending" ? null : iso(submitted + 2 * HOUR),
     });
+    const liveness = livenessOf(u.id, i, submitted);
     addCase({
+      liveness,
       subjectType: "customer", subjectId: u.id, name: u.legalName, phone: u.phone, status, reason, submittedAt: iso(submitted), consentAt: i === 3 ? null : iso(submitted), sameIdentity: i === 2 ? [person(base.users[60]!)] : [],
       ...(({ dateOfBirth, identityType, identityNumberMasked, address }) => ({ dateOfBirth, identityType, identityNumberMasked, address }))(u.kyc),
       documents: [{ type: "identity", fileId: `file-c${i}-id`, expiresOn: null }, { type: "selfie", fileId: `file-c${i}-selfie`, expiresOn: null }],
-      checkHistory: status === "approved" ? [check(`chk-${u.id}`, "nin", submitted + HOUR)] : status === "rejected" ? [check(`chk-${u.id}`, "nin", submitted + HOUR, "mismatch")] : i === 1 ? [check(`chk-${u.id}`, "nin", submitted + HOUR, "unavailable")] : [],
+      checkHistory: withLiveness(liveness, status === "approved" ? [check(`chk-${u.id}`, "nin", submitted + HOUR)] : status === "rejected" ? [check(`chk-${u.id}`, "nin", submitted + HOUR, "mismatch")] : i === 1 ? [check(`chk-${u.id}`, "nin", submitted + HOUR, "unavailable")] : []),
     });
   });
 
@@ -200,7 +210,7 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
   });
   const riders = base.users.filter((u) => u.driverStatus === "not_submitted");
   const risk: RiskFlag[] = ([
-    ["shared_identity", riders[2]!, "Another account gave the same identity number", "high", 5], ["identity_mismatch", riders[7]!, "NIN name does not match the account", "high", 26], ["many_cancellations", riders[11]!, "6 of the last 8 bookings cancelled", "normal", 60], ["failed_payments", riders[15]!, "9 failed card payments in one hour", "urgent", 2],
+    ["shared_identity", riders[2]!, "Another account gave the same identity number", "high", 5], ["identity_mismatch", riders[7]!, "NIN name does not match the account", "high", 26], ["many_cancellations", riders[11]!, "6 of the last 8 bookings cancelled", "normal", 60], ["failed_payments", riders[15]!, "9 failed card payments in one hour", "urgent", 2], ["failed_liveness", riders[5]!, "5 failed liveness checks in 24 hours", "high", 12],
   ] as const).map(([kind, u, detail, severity, hours], i) => ({ id: `rsk-${i + 1}`, kind, user: person(u), detail, severity, status: "open", decidedBy: null, decisionNote: null, createdAt: iso(now - hours * HOUR) }));
   const announcements: Announcement[] = [{ id: "ann-1", title: "Holiday travel", body: "Roads are busy this week. Please arrive at the pickup point 20 minutes early.", audience: "everyone", sentAt: iso(now - 3 * DAY), sentBy: "Demo Support", recipients: base.users.length }];
   const actor = { type: "admin" as const, id: "demo-super", name: "Demo Super Admin" };

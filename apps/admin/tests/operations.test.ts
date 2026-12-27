@@ -62,7 +62,9 @@ test("no identity check runs without the person's consent, and a check decides n
   await expect(api.runCheck(people.find((k) => !k.consentAt)!.id, "nin")).rejects.toThrow(/not agreed/);
   const agreed = people.find((k) => k.consentAt && k.availableChecks.includes("nin"))!;
   await api.runCheck(agreed.id, "nin");
-  expect(await api.kycCase(agreed.id)).toMatchObject({ status: "pending", checkHistory: [{ type: "nin", provider: "test" }] });
+  const after = (await api.kycCase(agreed.id))!;
+  expect(after.status).toBe("pending");
+  expect(after.checkHistory[0]).toMatchObject({ type: "nin", provider: "test" });
 });
 
 test("a company's new name sends it back for review; a new phone number does not", async () => {
@@ -81,4 +83,17 @@ test("each role is refused what is not its work", async () => {
   await expect(as("finance").runCheck("x", "nin")).rejects.toMatchObject({ status: 403 });
   await expect(as("verifier").wallets({})).rejects.toMatchObject({ status: 403 });
   await expect(as("finance").admins({})).rejects.toMatchObject({ status: 403 });
+});
+
+test("liveness: only a check that did not happen is null, and an administrator can't run one", async () => {
+  const people = db.ops.kyc.filter((k) => k.subjectType !== "company");
+  for (const status of ["passed", "unavailable"]) expect(people.some((k) => k.liveness?.status === status), status).toBe(true);
+  expect(people.some((k) => !k.liveness)).toBe(true);
+  for (const k of people) expect(k.checks.some((c) => c.type === "liveness")).toBe(k.liveness !== null);
+  // Photos go after 30 days.
+  const today = new Date().toISOString().slice(0, 10);
+  const photos = people.flatMap((k) => k.liveness ?? []).map((l) => ({ past: l.photosDeletedOn < today, due: l.photosDeletedOn === today, kept: l.photos.some((p) => p.fileId) }));
+  expect(photos.some((p) => p.past)).toBe(true);
+  for (const p of photos) if (!p.due) expect(p.kept).toBe(!p.past);
+  expect(db.ops.kyc.flatMap((k) => k.availableChecks as string[])).not.toContain("liveness");
 });

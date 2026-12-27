@@ -100,7 +100,7 @@ export interface AdminApi {
   kycCases(query: ListQuery & { subjectType?: string; assignedTo?: string }): Promise<T.Page<T.KycCase>>;
   kycCase(id: string): Promise<T.KycCaseDetail | null>;
   /** Asks the identity provider. The answer is recorded whatever it is, and decides nothing. */
-  runCheck(id: string, type: T.IdentityCheckType): Promise<void>;
+  runCheck(id: string, type: T.RunnableCheckType): Promise<void>;
   assignKyc(id: string, adminId: string | null): Promise<void>;
   decideKyc(id: string, request: T.VerificationDecisionRequest): Promise<void>;
   expiring(query: ListQuery & { days?: number; kind?: string }): Promise<T.Page<T.ExpiringDocument>>;

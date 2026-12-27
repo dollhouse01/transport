@@ -34,6 +34,7 @@ export const SETTING_SWITCHES = {
   cancelFeeRefundable: "Also return the booking fee when a passenger cancels",
   customerKycRequired: "A customer needs approved KYC before making an offer or booking",
   autoNinCheck: "Check a NIN with the provider as soon as it is submitted, when the person agreed",
+  livenessRequired: "A selfie must come from a liveness check in the app, for customers and drivers",
   walletTopUpsEnabled: "Customers can add money to their wallet",
 } as const;
 
