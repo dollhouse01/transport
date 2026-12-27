@@ -3,8 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import type { Booking, FilePurpose, PublicDriver, PublicUser, Trip } from '@/api/contract';
 import { dayLabel, naira, seatsLabel, spell, timeLabel } from '@/lib/format';
+import { selfieBy } from '@/lib/liveness';
 import { api, demo, live, useConfig, useSession } from '@/state/session';
 import { useAction } from '@/state/useAction';
+import { FaceCheckField } from './FaceCheck';
 import { Icon, Star } from './Icon';
 import { Button, Chip, Dialog, Line, Loading, Notice, Problem } from './kit';
 
@@ -97,11 +99,23 @@ export function ReasonDialog({ open, onClose, title, body, children, reasons, co
   );
 }
 
-/** Around a form that takes a selfie. The live one that the server may ask for needs the app's camera steps. */
-export function UnlessLiveSelfie({ children }: { children: ReactNode }) {
-  return useConfig().data?.livenessRequired
-    ? <Notice tone="wait" title="Do this check in the Ride2Geda app">It includes a live selfie, which only the app can take. Log in there with the same phone number, and the result shows here too.</Notice>
+type Who = 'passenger' | 'driver';
+/** Around a form that takes a selfie, for when this person must take it in the app. */
+export function UnlessInApp({ who, children }: { who: Who; children: ReactNode }) {
+  const config = useConfig().data;
+  return config && selfieBy(config, who) === 'app'
+    ? <Notice tone="wait" title="Do this check in the Ride2Geda app">It includes a face check, which {who === 'driver' ? 'drivers do' : 'you do'} in the app. Log in there with the same phone number, and the result shows here too.</Notice>
     : children;
+}
+
+/** In front of the camera where that is open to this person. An ordinary photo is for when it is not, or when the server takes one too. */
+export function SelfieField({ who, value, onChange, error }: { who: Who; value?: string; onChange: (id: string) => void; error?: boolean }) {
+  const config = useConfig().data;
+  const [plain, setPlain] = useState(false);
+  if (config && selfieBy(config, who) === 'camera' && !plain) return (
+    <div><FaceCheckField value={value} onChange={onChange} error={error} />{config.livenessRequired || value ? null : <Button kind="text" onClick={() => setPlain(true)}>No camera? Send a photo instead</Button>}</div>
+  );
+  return <FileField label="Selfie" purpose="selfie" hint="Your face, in good light, without a cap or sunglasses" value={value} onChange={onChange} error={error} />;
 }
 
 /** Uploads at once, so a slow connection shows up here and not on the last button. */

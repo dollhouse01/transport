@@ -207,3 +207,17 @@ test('a city also finds rides from its areas, and trips inside one state are onl
   expect(await api.createTrip({ ...trip, vehicleId, originCityId: 'suleja', destinationCityId: 'wuse' })).toMatchObject({ scope: 'local', minOfferKobo: 75000 });
   expect((await api.searchTrips({ from: 'abuja', to: 'wuse', date: '2026-12-29' })).items.length).toBeGreaterThan(20);
 });
+
+test('a face check has four steps, gives a selfie once, and runs out', async () => {
+  const c = await api.startLiveness();
+  expect(c.steps).toHaveLength(4);
+  expect(c.steps[0]).toBe('look_straight');
+  const photos = c.steps.map((s) => new Blob([s]));
+  await expect(api.sendLiveness(c.id, photos.slice(1))).rejects.toEqual(code('VALIDATION_FAILED'));
+  const done = await api.sendLiveness(c.id, photos);
+  expect(done).toMatchObject({ status: 'passed', test: true, selfieFileId: expect.any(String) });
+  expect(await api.sendLiveness(c.id, photos)).toEqual(done);
+  const late = await api.startLiveness();
+  pass(6 * 60000);
+  expect(await api.sendLiveness(late.id, photos)).toMatchObject({ status: 'expired', selfieFileId: null });
+});

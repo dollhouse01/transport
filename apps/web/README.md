@@ -28,6 +28,15 @@ With nginx: `try_files $uri $uri.html /app.html;` and `index index.html;` for `/
 
 The build writes finished HTML for the home page, the help pages and each popular route, so search engines can read them. The routes are listed in `src/lib/routes.ts`.
 
+## Face check
+
+Passengers take their selfie in front of the camera: the API picks the steps, the site takes one photo for each, and the API judges them. The admin setting `webLiveness` says who may do it here. By default that is passengers; drivers use the app, because a browser is easier to feed a recording.
+
+- The camera only opens on https (or localhost). Serve `.wasm` files as `application/wasm`.
+- `src/lib/faceFinder.ts` finds the face, to know when to take a photo. It loads about 7 MB on first use, all from this site. If it does not load, the person takes the photos by button.
+- Keep `@mediapipe/tasks-vision` at 0.10.21. Newer versions report their use to Google (seen in 1.5.0).
+- `src/assets/face_landmarker.task` is Google's MediaPipe Face Landmarker (float16, version 1), Apache 2.0.
+
 ## Where things are
 
 | Path | What |
@@ -49,7 +58,7 @@ The build writes finished HTML for the home page, the help pages and each popula
 
 ## Before real users
 
-- If the admin setting `livenessRequired` is on, identity and driver checks happen in the mobile app: the site has no camera steps, and says so.
+- The face check was tried with still photos fed in as a camera, not yet with people. Try it on real phones, in the light and with the skin tones of the people who will use it, before `livenessRequired` is switched on.
 - Terms of Service and Privacy Policy: `/legal` says they are not published yet.
 - The sign-in tokens are in `localStorage`. An httpOnly cookie would protect them better, and needs a change in the API.
 - Adding money to the wallet, and requiring an identity check before booking, are settings in the admin console. Both start switched off.

@@ -76,11 +76,12 @@ export function Loaded<T>({ q, children }: { q: { data?: T; error: unknown; refe
   return q.error ? <LoadFailed error={q.error} retry={() => void q.refetch()} /> : <Loading />;
 }
 
-export function Dialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** `keepOpen`: a press beside it does not close it, because that would lose what the person is doing. */
+export function Dialog({ open, title, onClose, keepOpen, children }: { open: boolean; title: string; onClose: () => void; keepOpen?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (open) ref.current?.showModal(); else ref.current?.close(); }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }} aria-label={title}>
+    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current && !keepOpen) onClose(); }} aria-label={title}>
       {open ? <div className="sheet"><header><h2>{title}</h2><button type="button" className="round" aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>{children}</div> : null}
     </dialog>
   );
