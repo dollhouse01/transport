@@ -61,12 +61,10 @@ async function Summary({ session: { api }, searchParams }: TabProps) {
         ]} />
       </section>
       <section className="card"><DailyColumns title="Collected a day" unit="naira" data={days("collectedKobo")} /></section>
-      <div className="split">
-        <section className="card"><DailyColumns title="Paid to drivers a day" unit="naira" data={days("paidOutKobo")} /></section>
-        <Section title="Why payments failed">
-          <Table rows={s.failureReasons.map((r) => ({ ...r, id: r.reason }))} empty="No payment failed in this time." columns={[{ head: "Reason", cell: (r) => r.reason }, { head: "Payments", num: true, cell: (r) => formatNumber(r.count) }]} />
-        </Section>
-      </div>
+      <section className="card"><DailyColumns title="Paid to drivers a day" unit="naira" data={days("paidOutKobo")} /></section>
+      <Section title="Why payments failed">
+        <Table rows={s.failureReasons.map((r) => ({ ...r, id: r.reason }))} empty="No payment failed in this time." columns={[{ head: "Reason", cell: (r) => r.reason }, { head: "Payments", num: true, cell: (r) => formatNumber(r.count) }]} />
+      </Section>
     </div>
   );
 }

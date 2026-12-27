@@ -323,6 +323,12 @@ export function buildDemoData(now = Date.now()): DemoData {
   }
   for (const u of publishers) if (u.counts.completedTrips) u.rating = Math.round((4.2 + rand() * 0.8) * 10) / 10;
 
+  for (const u of users) {
+    const first = bookings.filter((b) => b.passenger.id === u.id).map((b) => Date.parse(b.createdAt)).sort((a, b) => a - b)[0];
+    // Nobody books before they join.
+    if (first && first < Date.parse(u.createdAt) + 2 * HOUR) u.createdAt = iso(first - int(2, 30) * HOUR);
+  }
+
   // One refund whose gateway answer was lost, for the review queue.
   const stuck = refunds[refunds.length - 1];
   if (stuck) {

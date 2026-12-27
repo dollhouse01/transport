@@ -68,7 +68,7 @@ export function buildOperations(base: DemoData, now = Date.now()): OperationsDat
   }
   base.users.filter((u) => u.driverStatus === "not_submitted").slice(0, 34).forEach((u, i) => {
     const status = i < 6 ? "pending" : i === 6 ? "needs_update" : i === 7 ? "rejected" : "approved";
-    const submitted = now - (status === "pending" ? int(2, 40) * HOUR : int(3, 60) * DAY);
+    const submitted = Math.max(Date.parse(u.createdAt) + HOUR, now - (status === "pending" ? int(2, 40) * HOUR : int(3, 60) * DAY));
     const reason = status === "needs_update" ? "The selfie is too dark to compare." : status === "rejected" ? "The NIN belongs to someone else." : null;
     Object.assign(u.kyc, {
       status, reason, dateOfBirth: day(now - int(20, 60) * 365 * DAY), identityType: "nin", identityNumberMasked: `•••••••${int(1000, 9999)}`, address: `${int(2, 80)} ${pick(["Market", "Station", "Unity"])} Road, ${pick(CITIES).name}`,

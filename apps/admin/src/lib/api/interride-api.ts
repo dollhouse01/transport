@@ -281,7 +281,9 @@ export interface PublicDriver extends PublicUser {
 
 // ───────────────────────────── Files ─────────────────────────────
 
-export type FilePurpose = 'profile_photo' | 'identity' | 'licence' | 'selfie' | 'vehicle' | 'evidence';
+export type FilePurpose = 'profile_photo' | 'identity' | 'licence' | 'selfie' | 'vehicle' | 'evidence'
+  /** Uploaded by an admin with POST /admin/files. */
+  | 'company';
 
 /** POST /files, multipart: `file` (JPEG, PNG, WebP or PDF, at most 10 MB) and `purpose`. */
 export interface FileRef {

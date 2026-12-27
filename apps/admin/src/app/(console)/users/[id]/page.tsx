@@ -37,7 +37,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
     <>
       <PageHead
         title={user.legalName}
-        intro={[user.phone, applied ? "Driver" : "Customer", `joined ${formatDate(user.createdAt)}`].join(", ")}
+        intro={[user.phone, applied ? "driver" : "customer", `joined ${formatDate(user.createdAt)}`].join(", ")}
         back={applied ? { href: "/drivers", label: "Drivers" } : { href: "/customers", label: "Customers" }}
         actions={can("users.write") && (user.status === "active" ? (
           <ConfirmAction action={suspendUser} values={{ id }} button="Suspend account" tone="danger" title="Suspend this account?"

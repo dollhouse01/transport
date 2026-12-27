@@ -199,13 +199,14 @@ dialog p { margin-bottom: 14px; }
 .side nav a { padding: 5px 10px; }
 
 /* Map and trackers */
-.map { display: block; width: 100%; height: auto; border-radius: 8px; background: #eef3ee; }
-.map .state { fill: #fff; stroke: #cfd8d1; stroke-width: 1; }
-.map .route { stroke: #9db5a8; stroke-width: 2; stroke-dasharray: 5 5; fill: none; }
-.map .trail { stroke: var(--green); stroke-width: 3.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.map .city { fill: var(--ink); }
-.map text { font-size: 15px; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 4px; }
-.map .car { fill: var(--green); stroke: #fff; stroke-width: 3; }
+.map { --size: calc(1px * var(--scale, 1) * var(--zoom, 1)); display: block; width: 100%; height: auto; max-height: 540px; border-radius: 8px; background: #eef3ee; }
+.map .state { fill: #fff; stroke: #cfd8d1; stroke-width: calc(1 * var(--size)); }
+.map .route { stroke: #9db5a8; stroke-width: calc(2 * var(--size)); stroke-dasharray: calc(5 * var(--size)); fill: none; }
+.map .trail { stroke: var(--green); stroke-width: calc(3.5 * var(--size)); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map .city { r: calc(4 * var(--size)); fill: var(--ink); }
+.map text { font-size: calc(15 * var(--size)); transform: translate(calc(9 * var(--size)), calc(5 * var(--size))); fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: calc(4 * var(--size)); }
+.map .target { r: calc(16 * var(--size)); fill: transparent; }
+.map .car { r: calc(9 * var(--size)); fill: var(--green); stroke: #fff; stroke-width: calc(3 * var(--size)); }
 .map .car.late { fill: var(--amber); }
 .map .car.lost, .map .car.none { fill: #7a857f; }
 .map .car.sos { fill: var(--red); }
@@ -234,6 +235,9 @@ details.more[open] > summary { margin-bottom: 14px; }
 .delta { white-space: nowrap; }
 @media (max-width: 900px) {
   .side nav h2 { display: none; }
+  .map { --zoom: 1.8; }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
+  .figures dd { font-size: 20px; }
   .side form[role="search"] { order: 2; flex: 1 1 100%; }
 }
 @media print { .side, .demo, .filters, .actions, .row-actions { display: none; } .shell { display: block; } }

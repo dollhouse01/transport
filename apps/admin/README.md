@@ -1,6 +1,17 @@
 # InterRide web console
 
-The administration dashboard for InterRide (section 4.8 of the requirements document): verification, users, trips, negotiations, bookings, payments, support, analytics, settings and the audit log. Passengers and drivers use the mobile app.
+The administration dashboard for InterRide. Passengers and drivers use the mobile app.
+
+| Area | What it holds |
+|---|---|
+| Operations | Overview, live tracker with a map, trips, bookings (each with a step-by-step timeline), negotiations |
+| People | Customers, drivers, vehicles, the KYC desk with NIN and other register checks, papers about to expire |
+| Bus companies | Companies, their buses and drivers, terminals, the timetable. Seats on buses are not sold yet. |
+| Money | Payments, refunds, chargebacks, driver payouts, reconciliation, wallets and credit, approvals, promotions |
+| Care and safety | Support, risk flags, reviews, announcements |
+| Insight and control | Analytics, administrators and roles, audit log (who did what), change log (what each record was before), settings |
+
+Lists can be filtered and downloaded as CSV files, and the search box finds any record.
 
 ## Run it
 
@@ -33,3 +44,8 @@ INTERRIDE_API_URL=http://localhost:4000/v1
 - `src/lib/api/interride-api.ts` is an unchanged copy of `apps/api/contract/interride-api.ts`. When the contract changes, copy it again and run `npm run typecheck`.
 - `src/lib/permissions.ts` copies the role table in the contract's `API.md`. It decides what is shown; the API decides what is allowed.
 - Money is whole kobo everywhere except in what people read and type, which is naira (`src/lib/format.ts`). Times are shown in Nigerian time.
+- Credit, balance corrections and refunds above the limit in Settings wait on the Approvals page. Whoever asked can't approve.
+- A register check records an answer and decides nothing: a person approves or refuses. Until an identity provider is connected, checks use the API's test provider and the page says so.
+- Live pages ask the server again every 20 to 30 seconds. The browser has no socket, because that would need the token. Opening the route a vehicle travelled is written to the audit log, so it is loaded only when asked for.
+- The map (`src/lib/nigeria.json`) is drawn by the console from Natural Earth's public domain state outlines. No map service sees where anyone is.
+- Two-step sign-in is under "Your sign-in". On sample data the code is always 123456.

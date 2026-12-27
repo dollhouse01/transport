@@ -44,7 +44,8 @@ export const TripsMap = ({ trips }: { trips: TrackedTrip[] }) => {
     <NigeriaMap title="Trips on the road, on a map of Nigeria">
       {trips.map((t) => <MapLine key={t.tripId} kind="route" points={[t.origin, t.destination]} />)}
       {[...cities.values()].map((c) => <MapCity key={c.name} {...c} />)}
-      {trips.map((t) => t.lastLocation && (
+      {/* Drawn last is on top, so an SOS is never hidden under another car. */}
+      {[...trips].sort((a, b) => Number(a.alerts.includes("sos")) - Number(b.alerts.includes("sos"))).map((t) => t.lastLocation && (
         <MapCar key={t.tripId} at={t.lastLocation} state={carState(t)} href={`/trips/${t.tripId}`} label={[`${t.route}, ${t.plateNumber}, ${formatAgo(t.lastLocation.recordedAt)}`, ...t.alerts.map(label)].join(", ")} />
       ))}
     </NigeriaMap>

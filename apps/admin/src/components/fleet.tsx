@@ -39,8 +39,7 @@ export const DayPicker = ({ days = [1, 2, 3, 4, 5, 6, 7] }: { days?: number[] })
 export const ScheduleTable = ({ rows, write, empty = "No departures yet." }: { rows: Schedule[]; write: boolean; empty?: string }) => (
   <Table rows={rows} empty={empty} columns={[
     { head: "Leaves", cell: (s) => <Two title={<strong>{s.departsAt}</strong>} sub={formatDuration(s.durationMinutes)} /> },
-    { head: "From", cell: (s) => <Two title={s.from.city.name} sub={<Link href={`/terminals/${s.from.id}`}>{s.from.name}</Link>} /> },
-    { head: "To", cell: (s) => <Two title={s.to.city.name} sub={<Link href={`/terminals/${s.to.id}`}>{s.to.name}</Link>} /> },
+    { head: "Route", cell: (s) => <Two title={`${s.from.city.name} to ${s.to.city.name}`} sub={<><Link href={`/terminals/${s.from.id}`}>{s.from.name}</Link> to <Link href={`/terminals/${s.to.id}`}>{s.to.name}</Link></>} /> },
     { head: "Days", cell: (s) => <Days days={s.days} /> },
     { head: "Company", cell: (s) => <Two title={<Link href={`/companies/${s.company.id}`}>{s.company.name}</Link>} sub={s.bus ? <Link href={`/buses/${s.bus.id}`}>{s.bus.plateNumber}</Link> : "No bus chosen"} /> },
     { head: "Fare", num: true, cell: (s) => formatNaira(s.farePerSeatKobo) },
@@ -54,7 +53,7 @@ export const ScheduleTable = ({ rows, write, empty = "No departures yet." }: { r
         </ConfirmAction>
         <ConfirmAction action={setScheduleActive} values={{ id: s.id, active: String(!s.active) }} button={s.active ? "Pause" : "Resume"} title={s.active ? "Pause this departure?" : "Resume this departure?"}
           body={s.active ? "It stays on the list and can be resumed." : "It runs again on its days."} confirm={s.active ? "Pause" : "Resume"} />
-        <ConfirmAction action={deleteSchedule} values={{ id: s.id }} button="Delete" tone="danger" title="Delete this departure?" body="This can't be undone. To stop it for a while, pause it." confirm="Delete" />
+        {!s.active && <ConfirmAction action={deleteSchedule} values={{ id: s.id }} button="Delete" tone="danger" title="Delete this departure?" body="This can't be undone. Leave it paused if it may run again." confirm="Delete" />}
       </div>
     ) },
   ]} />

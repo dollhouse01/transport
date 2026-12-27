@@ -5,7 +5,7 @@ import { formatDay, formatNaira, formatNumber } from "@/lib/format";
 
 const W = 1000;
 const H = 240;
-const PAD = { top: 12, right: 4, bottom: 26, left: 60 };
+const PAD = { top: 12, right: 4, bottom: 26, left: 76 };
 
 /** A clean axis: three or four round steps that reach the largest value. */
 export function axisSteps(max: number) {

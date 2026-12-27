@@ -10,7 +10,6 @@ const CodeField = () => (
 
 /** Turns the administrator's own second step on or off. */
 export function TwoStep({ on }: { on: boolean }) {
-  const [{ setup, error }, begin, pending] = useActionState(startTwoStep, {});
   if (on) {
     return (
       <>
@@ -19,6 +18,12 @@ export function TwoStep({ on }: { on: boolean }) {
       </>
     );
   }
+  return <SetUp />;
+}
+
+/** Its own component, so an old key is forgotten once two-step sign-in is turned on. */
+function SetUp() {
+  const [{ setup, error }, begin, pending] = useActionState(startTwoStep, {});
   return (
     <>
       <p className="lead">Off. Turn it on so that a stolen password is not enough to open the console. You need an authenticator app on your phone, such as Google Authenticator.</p>

@@ -47,3 +47,18 @@ test("refusals keep the API's own words; a missing record is null; 401 signs out
 test("a change whose answer is lost says it may have been saved", async () => {
   await expect(httpApi("http://127.0.0.1:1/v1", "t").releaseSettlement("s")).rejects.toThrow(/may or may not/);
 });
+
+test("a driver leaves a company by DELETE, and a paper is sent as a form", async () => {
+  const api = httpApi(base, "tok");
+  answer = { status: 204 };
+  await api.removeCompanyDriver("c/1", "u1");
+  expect(seen[0]).toMatchObject({ method: "DELETE", url: "/v1/admin/companies/c%2F1/drivers/u1" });
+  answer = { status: 200, body: { id: "f1" } };
+  await api.uploadFile(new File(["paper"], "cac.pdf", { type: "application/pdf" }));
+  expect(seen[1]!.body).toMatch(/name="file"; filename="cac.pdf"[\s\S]*paper/);
+});
+
+test("the code of a refusal is kept, so a page can act on it", async () => {
+  answer = { status: 403, body: { error: { code: "OWN_REQUEST", message: "Ask somebody else." } } };
+  await expect(httpApi(base, "tok").approve("a1")).rejects.toMatchObject({ code: "OWN_REQUEST", message: "Ask somebody else." });
+});
